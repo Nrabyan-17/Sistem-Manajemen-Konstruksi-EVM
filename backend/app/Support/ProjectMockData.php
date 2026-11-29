@@ -57,6 +57,10 @@ class ProjectMockData
             ],
         ];
 
+        foreach (session()->get('created_projects', []) as $project) {
+            $projects[] = $project;
+        }
+
         foreach (session()->get('project_overrides', []) as $projectId => $override) {
             foreach ($projects as $index => $project) {
                 if ($project['project_id'] === $projectId) {
@@ -77,6 +81,13 @@ class ProjectMockData
             }
         }
         return null;
+    }
+
+    public static function create(array $project): void
+    {
+        $projects = session()->get('created_projects', []);
+        $projects[$project['project_id']] = $project;
+        session()->put('created_projects', $projects);
     }
 
     public static function update(string $projectId, array $changes): void

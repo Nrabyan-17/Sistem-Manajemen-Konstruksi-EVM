@@ -154,7 +154,7 @@
                 <div><p class="text-xs text-slate-400">Client</p><p class="font-semibold text-slate-800 mt-1">{{ $project['client'] }}</p></div>
                 <div><p class="text-xs text-slate-400">Project Manager</p><p class="font-semibold text-slate-800 mt-1">{{ $project['project_manager'] }}</p></div>
                 <div><p class="text-xs text-slate-400">Location</p><p class="font-semibold text-slate-800 mt-1">{{ $project['location'] }}</p></div>
-                <div><p class="text-xs text-slate-400">Contract Value</p><p class="font-semibold text-slate-800 mt-1" title="{{ \App\Support\CurrencyHelper::formatFull($project['contract_value']) }}">{{ \App\Support\CurrencyHelper::format($project['contract_value']) }}</p></div>
+                <div><p class="text-xs text-slate-400">Contract Value</p><p class="font-semibold text-slate-800 mt-1">{{ \App\Support\CurrencyHelper::formatFull($project['contract_value']) }}</p></div>
                 <div><p class="text-xs text-slate-400">Start Date (SPK)</p><p class="font-semibold text-slate-800 mt-1">{{ date('d M Y', strtotime($project['start_date'])) }}</p></div>
                 <div>
                     <p class="text-xs text-slate-400">BAST Date</p>
@@ -184,7 +184,7 @@
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
                 <p class="text-[11px] font-semibold text-orange-600">Actual Cost</p>
-                <p class="text-lg font-extrabold text-slate-900 mt-1" title="{{ \App\Support\CurrencyHelper::formatFull($acwp) }}">{{ \App\Support\CurrencyHelper::format($acwp) }}</p>
+                <p class="text-lg font-extrabold text-slate-900 mt-1">{{ \App\Support\CurrencyHelper::formatFull($acwp) }}</p>
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
                 <p class="text-[11px] font-semibold {{ $deviasi <= 0 ? 'text-emerald-600' : 'text-rose-600' }}">Deviasi (BCWS - BCWP)</p>
@@ -207,15 +207,15 @@
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
                 <div class="rounded-xl bg-blue-50 p-3">
                     <p class="text-[11px] font-semibold text-blue-700">BCWS (Planned)</p>
-                    <p class="text-lg font-extrabold text-blue-800 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($bcws) }}">{{ \App\Support\CurrencyHelper::format($bcws) }}</p>
+                    <p class="text-lg font-extrabold text-blue-800 mt-0.5">{{ \App\Support\CurrencyHelper::formatFull($bcws) }}</p>
                 </div>
                 <div class="rounded-xl bg-emerald-50 p-3">
                     <p class="text-[11px] font-semibold text-emerald-700">BCWP (Earned)</p>
-                    <p class="text-lg font-extrabold text-emerald-800 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($bcwp) }}">{{ \App\Support\CurrencyHelper::format($bcwp) }}</p>
+                    <p class="text-lg font-extrabold text-emerald-800 mt-0.5">{{ \App\Support\CurrencyHelper::formatFull($bcwp) }}</p>
                 </div>
                 <div class="rounded-xl bg-orange-50 p-3">
                     <p class="text-[11px] font-semibold text-orange-700">ACWP (Actual)</p>
-                    <p class="text-lg font-extrabold text-orange-800 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($acwp) }}">{{ \App\Support\CurrencyHelper::format($acwp) }}</p>
+                    <p class="text-lg font-extrabold text-orange-800 mt-0.5">{{ \App\Support\CurrencyHelper::formatFull($acwp) }}</p>
                 </div>
                 <div class="rounded-xl {{ $deviasi <= 0 ? 'bg-emerald-50' : 'bg-rose-50' }} p-3">
                     <p class="text-[11px] font-semibold {{ $deviasi <= 0 ? 'text-emerald-700' : 'text-rose-700' }}">Deviasi (BCWS - BCWP)</p>
@@ -381,7 +381,7 @@
             {{-- 1. Actual Cost --}}
             <div class="rounded-xl bg-slate-50 p-3">
                 <p class="text-[11px] text-slate-500">Actual Cost (ACWP)</p>
-                <p class="text-base font-extrabold text-slate-900 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($acwp) }}">{{ \App\Support\CurrencyHelper::format($acwp) }}</p>
+                <p class="text-base font-extrabold text-slate-900 mt-0.5">{{ \App\Support\CurrencyHelper::formatFull($acwp) }}</p>
             </div>
             {{-- 2. Termin yang Diterima (Uang Masuk) --}}
             <div class="rounded-xl bg-blue-50 p-3">
@@ -398,7 +398,7 @@
             <div class="grid sm:grid-cols-2 gap-3">
                 <div class="rounded-xl bg-slate-50 p-3">
                     <p class="text-[11px] text-slate-500">Contract Value (BAC)</p>
-                    <p class="text-base font-extrabold text-slate-900 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($bac) }}">{{ \App\Support\CurrencyHelper::format($bac) }}</p>
+                    <p class="text-base font-extrabold text-slate-900 mt-0.5">{{ \App\Support\CurrencyHelper::formatFull($bac) }}</p>
                 </div>
                 <div class="rounded-xl bg-slate-50 p-3">
                     <p class="text-[11px] text-slate-500">EAC (Estimate at Completion)</p>
@@ -417,7 +417,7 @@
                 <div class="flex items-center justify-between">
                     <p class="text-xs font-semibold text-slate-500">RAB Awal (Baseline BAC)</p>
                 </div>
-                <p class="text-lg font-extrabold text-slate-900 mt-1" title="{{ \App\Support\CurrencyHelper::formatFull($bac) }}">{{ \App\Support\CurrencyHelper::format($bac) }}</p>
+                <p class="text-lg font-extrabold text-slate-900 mt-1">{{ \App\Support\CurrencyHelper::formatFull($bac) }}</p>
                 <p class="text-[11px] text-slate-400 mt-0.5">Nilai kontrak awal proyek</p>
             </div>
 
@@ -1631,8 +1631,8 @@
                     labels: @json($sCurveWeeks),
                     datasets: [
                         { label: 'BCWS (Planned)', data: @json($sCurveBcws), borderColor: '#2563EB', backgroundColor: 'rgba(37,99,235,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: true, pointRadius: 3, borderWidth: 2 },
-                        { label: 'BCWP (Earned)', data: @json($sCurveBcwp), borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: true, pointRadius: 3, borderWidth: 2, spanGaps: false },
-                        { label: 'ACWP (Actual)', data: @json($sCurveAcwp), borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: true, pointRadius: 3, borderWidth: 2, borderDash: [5,3], spanGaps: false },
+                        { label: 'BCWP (Earned)', data: @json($sCurveBcwp), borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, borderWidth: 2, spanGaps: false },
+                        { label: 'ACWP (Actual)', data: @json($sCurveAcwp), borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 4, pointStyle: 'circle', borderWidth: 3, borderDash: [5,3], spanGaps: false },
                         { label: 'Deviasi', data: @json($sCurveDeviasi), borderColor: '#E11D48', backgroundColor: 'rgba(225,29,72,0.8)', showLine: false, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, borderWidth: 0, fill: false, spanGaps: false }
                     ]
                 },
@@ -1656,19 +1656,19 @@
                                 label: (ctx) => {
                                     if (ctx.parsed.y === null || ctx.parsed.y === undefined) return '';
                                     const val = ctx.parsed.y;
-                                    const formatted = Math.abs(val).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                    const formatted = Math.abs(val).toLocaleString('id-ID', { maximumFractionDigits: 0 });
                                     if (ctx.dataset.label.toLowerCase().includes('deviasi')) {
                                         const sign = val > 0 ? '+' : (val < 0 ? '-' : '');
-                                        return ctx.dataset.label + ': ' + (val === 0 ? '' : sign) + 'Rp ' + formatted + ' Miliar';
+                                        return ctx.dataset.label + ': ' + (val === 0 ? '' : sign) + 'Rp ' + formatted;
                                     }
-                                    return ctx.dataset.label + ': Rp ' + formatted + ' Miliar';
+                                    return ctx.dataset.label + ': Rp ' + formatted;
                                 }
                             }
                         }
                     },
                     scales: {
                         x: { grid: { display: false } },
-                        y: { grid: { color: '#f1f5f9' }, ticks: { callback: (v) => 'Rp ' + v.toLocaleString('id-ID') + ' Miliar' } }
+                        y: { grid: { color: '#f1f5f9' }, ticks: { callback: (v) => 'Rp ' + Number(v).toLocaleString('id-ID', { maximumFractionDigits: 0 }) } }
                     }
                 }
             });

@@ -8,6 +8,7 @@ use Livewire\Attributes\Title;
 use Livewire\WithFileUploads;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use Illuminate\Validation\ValidationException;
 
 #[Title('Projects - EVM Dashboard')]
 class Projects extends Component
@@ -91,11 +92,18 @@ class Projects extends Component
     {
         $this->validate([
             'newProjName' => 'required',
-            'newProjId' => 'required',
+            'newProjId' => [
+                'required',
+                function ($attribute, $value, $fail) {
+                    if (ProjectMockData::find($value)) {
+                        $fail('ID proyek sudah digunakan.');
+                    }
+                },
+            ],
             'newSpk' => 'required',
             'newClient' => 'required',
             'newPm' => 'required',
-            'newValue' => 'required|numeric',
+            'newValue' => $this->newRabImport ? 'nullable|numeric|min:0' : 'required|numeric|min:1',
             'newStartDate' => 'required|date',
             'newBastDate' => 'required|date',
             'newRabImport' => 'nullable|file|mimes:xlsx,xls,csv|max:10240',
@@ -103,12 +111,20 @@ class Projects extends Component
         ]);
 
         $projectId = $this->newProjId;
+        $rabData = $this->newRabImport ? $this->parseRabExcel($this->newRabImport) : null;
+        $weeklyData = $this->newSCurveImport
+            ? $this->parseTimeScheduleExcel($this->newSCurveImport, $this->newStartDate)
+            : null;
+        $contractValue = $rabData['contract_value'] ?? (float) $this->newValue;
+        $lastWeeklyEntry = $weeklyData ? end($weeklyData) : null;
+        $progress = (float) ($lastWeeklyEntry['cumulative_actual_pct'] ?? 0);
+        $plannedProgress = (float) ($lastWeeklyEntry['cumulative_plan_pct'] ?? 0);
 
         // Calculate remaining days
         $bast = new \DateTime($this->newBastDate);
         $today = new \DateTime();
         $interval = $today->diff($bast);
-        $remainingVal = $bast < $today ? 0 : (int)$interval->format('%a');
+        $remainingVal = $progress >= 100 ? 0 : ($bast < $today ? 0 : (int) $interval->format('%a'));
 
         $newProjectObj = [
             'project_id' => $projectId,
@@ -117,19 +133,21 @@ class Projects extends Component
             'client' => $this->newClient,
             'project_manager' => $this->newPm,
             'location' => $this->newLocation,
-            'contract_value' => floatval($this->newValue),
+            'contract_value' => $contractValue,
             'start_date' => $this->newStartDate,
             'bast_date' => $this->newBastDate,
             'remaining_days' => $remainingVal,
-            'progress' => 0,
+            'progress' => $progress,
             'cpi' => 1.00,
-            'spi' => 1.00,
-            'eac' => floatval($this->newValue),
-            'status' => 'ON TRACK',
+            'spi' => $plannedProgress > 0 ? $progress / $plannedProgress : 1.00,
+            'schedule_imported' => $weeklyData !== null,
+            'eac' => $contractValue,
+            'status' => $progress >= 100 ? 'COMPLETED' : 'ON TRACK',
             'termin_diterima' => 0,
             'last_updated' => date('Y-m-d'),
         ];
 
+        ProjectMockData::create($newProjectObj);
         $this->projects[] = $newProjectObj;
 
         // Initialize history log
@@ -144,19 +162,13 @@ class Projects extends Component
         ];
 
         // ===== Parse Excel RAB → BOQ Items =====
-        if ($this->newRabImport) {
-            $boqItems = $this->parseRabExcel($this->newRabImport);
-            if (!empty($boqItems)) {
-                ProjectMockData::updateBoqItems($projectId, $boqItems);
-            }
+        if ($rabData) {
+            ProjectMockData::updateBoqItems($projectId, $rabData['items']);
         }
 
         // ===== Parse Excel Time-Schedule → Weekly Progress =====
-        if ($this->newSCurveImport) {
-            $weeklyData = $this->parseTimeScheduleExcel($this->newSCurveImport);
-            if (!empty($weeklyData)) {
-                ProjectMockData::updateWeeklyProgress($projectId, $weeklyData);
-            }
+        if ($weeklyData) {
+            ProjectMockData::updateWeeklyProgress($projectId, $weeklyData);
         }
 
         // Reset Form Fields
@@ -171,10 +183,7 @@ class Projects extends Component
         $this->dispatch('project-created', message: 'Project created successfully!');
     }
 
-    /**
-     * Parse an RAB Excel file into BOQ item rows.
-     * Expected columns: No, Item/Uraian, Satuan, Volume, Harga Satuan, Subtotal
-     */
+    /** Parse RAB items and the workbook's final contract total. */
     private function parseRabExcel($file): array
     {
         try {
@@ -183,49 +192,80 @@ class Projects extends Component
             $sheet = $spreadsheet->getActiveSheet();
             $rows = $sheet->toArray(null, true, true, false);
 
-            if (count($rows) < 2) return [];
+            $columns = [];
+            $headerIndex = null;
+            foreach ($rows as $rowIndex => $row) {
+                foreach ($row as $columnIndex => $value) {
+                    $header = $this->normalizeExcelText($value);
+                    if ($header === '') continue;
+                    if (str_contains($header, 'uraian') || $header === 'item') $columns['item'] = $columnIndex;
+                    if (str_contains($header, 'volume') || $header === 'vol') $columns['volume'] = $columnIndex;
+                    if ($header === 'satuan' || $header === 'sat') $columns['unit'] = $columnIndex;
+                    if (str_contains($header, 'hargasatuan')) $columns['price'] = $columnIndex;
+                    if (str_contains($header, 'subtotal')) $columns['subtotal'] = $columnIndex;
+                }
+                if (isset($columns['item'], $columns['volume'], $columns['unit'], $columns['price'], $columns['subtotal'])) {
+                    $headerIndex = $rowIndex;
+                    break;
+                }
+            }
 
+            if ($headerIndex === null) {
+                $headerIndex = 0;
+                $columns = ['item' => 1, 'unit' => 2, 'volume' => 3, 'price' => 4, 'subtotal' => 5];
+            }
             $items = [];
-            $no = 1;
+            $contractTotal = null;
+            foreach ($rows as $rowIndex => $row) {
+                if ($rowIndex <= $headerIndex) continue;
 
-            // Skip header row(s) — start from row index 1
-            for ($i = 1; $i < count($rows); $i++) {
-                $row = $rows[$i];
-                // Skip completely empty rows
-                if (empty(array_filter($row, fn($v) => $v !== null && $v !== ''))) continue;
+                foreach ($row as $columnIndex => $value) {
+                    if ($this->normalizeExcelText($value) === 'total') {
+                        foreach (array_slice($row, $columnIndex + 1) as $totalValue) {
+                            $contractTotal = $this->parseExcelNumber($totalValue);
+                            if ($contractTotal !== null) break;
+                        }
+                        break;
+                    }
+                }
 
-                // Flexible: try to extract columns
-                // Format: No | Item | Satuan | Volume | Harga Satuan | Subtotal
-                $itemName = trim((string)($row[1] ?? $row[0] ?? ''));
-                if (empty($itemName)) continue;
-
-                $satuan = trim((string)($row[2] ?? 'Ls'));
-                $volume = (float)($row[3] ?? 0);
-                $hargaSatuan = (float)($row[4] ?? 0);
-                $subtotal = (float)($row[5] ?? ($volume * $hargaSatuan));
+                $itemName = trim((string) ($row[$columns['item']] ?? ''));
+                $volume = $this->parseExcelNumber($row[$columns['volume']] ?? null);
+                $hargaSatuan = $this->parseExcelNumber($row[$columns['price']] ?? null);
+                $subtotal = $this->parseExcelNumber($row[$columns['subtotal']] ?? null);
+                if ($itemName === '' || $volume === null || $hargaSatuan === null) continue;
 
                 $items[] = [
-                    'no' => $no++,
+                    'no' => count($items) + 1,
                     'item' => $itemName,
-                    'satuan' => $satuan ?: 'Ls',
+                    'satuan' => trim((string) ($row[$columns['unit']] ?? '')) ?: 'Ls',
                     'volume' => $volume,
                     'harga_satuan' => $hargaSatuan,
-                    'subtotal' => $subtotal > 0 ? $subtotal : ($volume * $hargaSatuan),
+                    'subtotal' => $subtotal ?? ($volume * $hargaSatuan),
                 ];
             }
 
-            return $items;
+            if (!$items) {
+                throw ValidationException::withMessages([
+                    'newRabImport' => 'Template RAB tidak berisi item yang dapat dibaca.',
+                ]);
+            }
+
+            return [
+                'items' => $items,
+                'contract_value' => $contractTotal ?? array_sum(array_column($items, 'subtotal')),
+            ];
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
-            return [];
+            throw ValidationException::withMessages([
+                'newRabImport' => 'File RAB tidak dapat dibaca. Pastikan format Excel sesuai template.',
+            ]);
         }
     }
 
-    /**
-     * Parse a Time-Schedule Excel file into weekly progress rows.
-     * Expected columns: Mg ke | Tgl Awal | Tgl Akhir | Progres Rencana | Kumulatif Rencana
-     *                   (optional: Progres Realisasi | Kumulatif Realisasi | Deviasi | ACWP)
-     */
-    private function parseTimeScheduleExcel($file): array
+    /** Parse either the weekly summary template or a tabular weekly schedule. */
+    private function parseTimeScheduleExcel($file, string $projectStartDate): array
     {
         try {
             $path = $file->getRealPath();
@@ -233,7 +273,56 @@ class Projects extends Component
             $sheet = $spreadsheet->getActiveSheet();
             $rows = $sheet->toArray(null, true, true, false);
 
-            if (count($rows) < 2) return [];
+            $weekColumns = [];
+            $summaryRows = [];
+            foreach ($rows as $rowIndex => $row) {
+                foreach ($row as $columnIndex => $value) {
+                    $header = $this->normalizeExcelText($value);
+                    if (preg_match('/^mg(\\d+)$/', $header, $matches)) {
+                        $weekColumns[$columnIndex] = (int) $matches[1];
+                    }
+
+                    if (str_contains($header, 'progresrencana')) {
+                        $summaryRows[str_contains($header, 'kumulatif') ? 'cumulative_plan' : 'plan'] = $rowIndex;
+                    } elseif (str_contains($header, 'progresrealisasi')) {
+                        $summaryRows[str_contains($header, 'kumulatif') ? 'cumulative_actual' : 'actual'] = $rowIndex;
+                    }
+                }
+            }
+
+            if ($weekColumns && isset($summaryRows['plan'])) {
+                ksort($weekColumns);
+                $weeklies = [];
+                $runningPlan = 0.0;
+                $runningActual = 0.0;
+                $start = new \DateTimeImmutable($projectStartDate);
+                foreach ($weekColumns as $columnIndex => $week) {
+                    $planPct = $this->parsePercentValue($rows[$summaryRows['plan']][$columnIndex] ?? 0);
+                    $actualPct = $this->parsePercentValue($rows[$summaryRows['actual']][$columnIndex] ?? 0);
+                    $runningPlan += $planPct;
+                    $runningActual += $actualPct;
+                    $cumulativePlan = isset($summaryRows['cumulative_plan'])
+                        ? $this->parsePercentValue($rows[$summaryRows['cumulative_plan']][$columnIndex] ?? $runningPlan)
+                        : round($runningPlan, 2);
+                    $cumulativeActual = isset($summaryRows['cumulative_actual'])
+                        ? $this->parsePercentValue($rows[$summaryRows['cumulative_actual']][$columnIndex] ?? $runningActual)
+                        : round($runningActual, 2);
+                    $weekStart = $start->modify('+' . (($week - 1) * 7) . ' days');
+
+                    $weeklies[] = [
+                        'week' => $week,
+                        'start_date' => $weekStart->format('Y-m-d'),
+                        'end_date' => $weekStart->modify('+6 days')->format('Y-m-d'),
+                        'plan_pct' => $planPct,
+                        'cumulative_plan_pct' => $cumulativePlan,
+                        'actual_pct' => $actualPct,
+                        'cumulative_actual_pct' => $cumulativeActual,
+                        'deviasi' => round($planPct - $actualPct, 2),
+                    ];
+                }
+
+                return $weeklies;
+            }
 
             $items = [];
 
@@ -269,10 +358,61 @@ class Projects extends Component
                 ];
             }
 
+            if (!$items) {
+                throw ValidationException::withMessages([
+                    'newSCurveImport' => 'Template Time Schedule tidak berisi data mingguan yang dapat dibaca.',
+                ]);
+            }
+
             return $items;
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
-            return [];
+            throw ValidationException::withMessages([
+                'newSCurveImport' => 'File Time Schedule tidak dapat dibaca. Pastikan format Excel sesuai template.',
+            ]);
         }
+    }
+
+    private function normalizeExcelText($value): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', mb_strtolower(trim((string) $value)));
+    }
+
+    private function parseExcelNumber($value): ?float
+    {
+        if (is_int($value) || is_float($value)) return (float) $value;
+        $value = trim(str_replace(["\xc2\xa0", ' '], '', (string) $value));
+        if ($value === '') return null;
+
+        $lastComma = strrpos($value, ',');
+        $lastDot = strrpos($value, '.');
+        if ($lastComma !== false && $lastDot !== false) {
+            if ($lastComma > $lastDot) {
+                $value = str_replace('.', '', $value);
+                $value = str_replace(',', '.', $value);
+            } else {
+                $value = str_replace(',', '', $value);
+            }
+        } elseif ($lastComma !== false) {
+            $decimals = strlen($value) - $lastComma - 1;
+            $value = $decimals > 0 && $decimals <= 2
+                ? str_replace(',', '.', $value)
+                : str_replace(',', '', $value);
+        } elseif ($lastDot !== false) {
+            $decimals = strlen($value) - $lastDot - 1;
+            if (substr_count($value, '.') > 1) {
+                $integer = str_replace('.', '', substr($value, 0, $lastDot));
+                $fraction = substr($value, $lastDot + 1);
+                $value = $decimals > 0 && $decimals <= 2
+                    ? $integer . '.' . $fraction
+                    : $integer . $fraction;
+            } elseif ($decimals > 2) {
+                $value = str_replace('.', '', $value);
+            }
+        }
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     /**
@@ -311,10 +451,7 @@ class Projects extends Component
      */
     private function parsePercentValue($value): float
     {
-        $v = (float) $value;
-        // If value looks like it's already a percentage (>= 0 and stated as-is), return as-is
-        // The Excel format shows 5,32 meaning 5.32%
-        return round($v, 2);
+        return round($this->parseExcelNumber($value) ?? 0, 2);
     }
 
     public function render()

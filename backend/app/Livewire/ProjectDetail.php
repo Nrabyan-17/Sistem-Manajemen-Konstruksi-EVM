@@ -138,7 +138,10 @@ class ProjectDetail extends Component
         $this->bac  = (float) $project['contract_value'];
         $this->bcwp = $this->bac * ($project['progress'] / 100);
         $this->acwp = $this->bcwp / $project['cpi'];
-        $this->bcws = $this->bcwp / $project['spi'];
+        $lastWeeklyEntry = $this->weeklyProgress ? end($this->weeklyProgress) : null;
+        $this->bcws = !empty($project['schedule_imported']) && $lastWeeklyEntry
+            ? $this->bac * ((float) $lastWeeklyEntry['cumulative_plan_pct'] / 100)
+            : $this->bcwp / $project['spi'];
         $this->cv   = $this->bcwp - $this->acwp;
         $this->sv   = $this->bcwp - $this->bcws;
         $this->vac  = $this->bac - $project['eac'];
@@ -166,24 +169,51 @@ class ProjectDetail extends Component
             $this->riskLevel = 'CRITICAL';
         }
 
-        // ===== S-Curve series (12 fortnightly checkpoints, normalized S-shape) =====
-        $shape = [0.019, 0.043, 0.081, 0.138, 0.219, 0.333, 0.467, 0.610, 0.743, 0.848, 0.933, 1.0];
-        $cutoffIndex = (int) round(($project['progress'] / 100) * 11);
+        if (!empty($project['schedule_imported']) && $this->weeklyProgress) {
+            $curveEntries = $this->weeklyProgress;
+            usort($curveEntries, fn ($a, $b) => $a['week'] <=> $b['week']);
+            $runningPlan = 0.0;
+            $runningActual = 0.0;
+            $this->sCurveWeeks = [];
+            $this->sCurveBcws = [];
+            $this->sCurveBcwp = [];
+            $this->sCurveAcwp = [];
+            $this->sCurveDeviasi = [];
 
-        $this->sCurveWeeks = array_map(fn ($i) => 'W' . (($i + 1) * 2), array_keys($shape));
-        $this->sCurveBcws  = array_map(fn ($f) => round($f * $this->bcws / 1e9, 2), $shape);
-        $this->sCurveBcwp  = array_map(
-            fn ($f, $i) => $i <= $cutoffIndex ? round($f * $this->bcwp / 1e9, 2) : null,
-            $shape, array_keys($shape)
-        );
-        $this->sCurveAcwp = array_map(
-            fn ($f, $i) => $i <= $cutoffIndex ? round($f * $this->acwp / 1e9, 2) : null,
-            $shape, array_keys($shape)
-        );
-        $this->sCurveDeviasi = array_map(
-            fn ($f, $i) => $i <= $cutoffIndex ? round($this->sCurveBcws[$i] - $this->sCurveBcwp[$i], 2) : null,
-            $shape, array_keys($shape)
-        );
+            foreach ($curveEntries as $entry) {
+                $runningPlan += (float) ($entry['plan_pct'] ?? 0);
+                $runningActual += (float) ($entry['actual_pct'] ?? 0);
+                $planPct = (float) ($entry['cumulative_plan_pct'] ?? $runningPlan);
+                $actualPct = (float) ($entry['cumulative_actual_pct'] ?? $runningActual);
+                $bcwsValue = round($this->bac * $planPct / 100);
+                $bcwpValue = round($this->bac * $actualPct / 100);
+
+                $this->sCurveWeeks[] = 'W' . $entry['week'];
+                $this->sCurveBcws[] = $bcwsValue;
+                $this->sCurveBcwp[] = $bcwpValue;
+                $this->sCurveAcwp[] = round($bcwpValue / max(0.01, (float) ($project['cpi'] ?? 1)));
+                $this->sCurveDeviasi[] = $bcwsValue - $bcwpValue;
+            }
+        } else {
+            // ===== S-Curve series (12 fortnightly checkpoints, normalized S-shape) =====
+            $shape = [0.019, 0.043, 0.081, 0.138, 0.219, 0.333, 0.467, 0.610, 0.743, 0.848, 0.933, 1.0];
+            $cutoffIndex = (int) round(($project['progress'] / 100) * 11);
+
+            $this->sCurveWeeks = array_map(fn ($i) => 'W' . (($i + 1) * 2), array_keys($shape));
+            $this->sCurveBcws = array_map(fn ($f) => round($f * $this->bcws), $shape);
+            $this->sCurveBcwp = array_map(
+                fn ($f, $i) => $i <= $cutoffIndex ? round($f * $this->bcwp) : null,
+                $shape, array_keys($shape)
+            );
+            $this->sCurveAcwp = array_map(
+                fn ($f, $i) => $i <= $cutoffIndex ? round($f * $this->acwp) : null,
+                $shape, array_keys($shape)
+            );
+            $this->sCurveDeviasi = array_map(
+                fn ($f, $i) => $i <= $cutoffIndex ? round($this->sCurveBcws[$i] - $this->sCurveBcwp[$i]) : null,
+                $shape, array_keys($shape)
+            );
+        }
 
         // ===== Milestones scaled to current progress =====
         $template = [

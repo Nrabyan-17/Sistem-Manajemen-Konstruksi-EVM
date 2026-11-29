@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Livewire\Projects;
 use App\Livewire\ProjectDetail;
+use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class ProjectsCurrencyTest extends TestCase
@@ -45,6 +48,55 @@ class ProjectsCurrencyTest extends TestCase
             ->assertDispatched('project-created')
             ->assertSee('Gedung Uji Coba')
             ->assertSee('Rp 15 Miliar');
+
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-099'])
+            ->assertStatus(200)
+            ->assertSee('Gedung Uji Coba')
+            ->assertSee('Rp 15.000.000.000');
+    }
+
+    public function test_create_project_imports_rab_and_time_schedule_templates(): void
+    {
+        Livewire::test(Projects::class)
+            ->set('newProjId', 'PRJ-098')
+            ->set('newProjName', 'Proyek Template')
+            ->set('newSpk', 'SPK-2026-098')
+            ->set('newClient', 'PT Uji Template')
+            ->set('newPm', 'Andi Pratama')
+            ->set('newValue', '')
+            ->set('newStartDate', '2026-03-01')
+            ->set('newBastDate', '2026-12-31')
+            ->set('newRabImport', $this->excelUpload('rab.xlsx', [
+                'B6' => 'NO', 'C6' => 'URAIAN PEKERJAAN', 'D6' => 'VOLUME',
+                'E6' => 'SAT', 'F6' => 'HARGA SATUAN', 'G6' => 'SUBTOTAL',
+                'B9' => '1', 'C9' => 'Pekerjaan uji', 'D9' => '1.50',
+                'E9' => 'm2', 'F9' => '1,000.00', 'G9' => '1,500.00',
+                'F10' => 'Total', 'G10' => '1,665.00',
+            ]))
+            ->set('newSCurveImport', $this->excelUpload('ts.xlsx', [
+                'G66' => 'Mg 1', 'H66' => 'Mg 2',
+                'C101' => 'Progres Rencana %', 'G101' => '40.00', 'H101' => '60.00',
+                'C102' => 'Progres Rencana Kumulatif %', 'G102' => '40.00', 'H102' => '100.00',
+                'C103' => 'Progres Realisasi %', 'G103' => '30.00', 'H103' => '70.00',
+                'C104' => 'Progres Realisasi Kumulatif %', 'G104' => '30.00', 'H104' => '100.00',
+            ]))
+            ->call('createProject')
+            ->assertHasNoErrors();
+
+        $detail = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-098'])
+            ->assertStatus(200)
+            ->assertSee('Rp 1.665')
+            ->assertSee('Pekerjaan uji');
+
+        $this->assertSame(100.0, $detail->get('project')['progress']);
+        $this->assertSame('COMPLETED', $detail->get('project')['status']);
+        $this->assertSame(1665.0, $detail->get('bac'));
+        $this->assertSame(['W1', 'W2'], $detail->get('sCurveWeeks'));
+        $this->assertSame([666.0, 1665.0], $detail->get('sCurveBcws'));
+        $this->assertSame([500.0, 1665.0], $detail->get('sCurveBcwp'));
+        $this->assertSame('m2', $detail->get('boqItems')[0]['satuan']);
+        $this->assertSame(1000.0, $detail->get('boqItems')[0]['harga_satuan']);
+        $this->assertSame(1500.0, $detail->get('boqItems')[0]['subtotal']);
     }
 
     public function test_project_detail_displays_addendum_tab(): void
@@ -69,5 +121,21 @@ class ProjectsCurrencyTest extends TestCase
 
         $this->assertNotEmpty($component->get('sCurveDeviasi'));
         $this->assertIsArray($component->get('sCurveDeviasi'));
+    }
+
+    private function excelUpload(string $filename, array $cells): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        foreach ($cells as $coordinate => $value) {
+            $sheet->setCellValue($coordinate, $value);
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'project-import-');
+        (new Xlsx($spreadsheet))->save($path);
+        $content = file_get_contents($path);
+        unlink($path);
+
+        return UploadedFile::fake()->createWithContent($filename, $content);
     }
 }

@@ -484,8 +484,11 @@
                                 this.displayValue = digits ? this.formatCurrency(digits) : '';
                             }
                         }">
-                            <input type="text" x-model="displayValue" @input="onInput($event)" placeholder="Rp 0" required
+                            <input type="text" x-model="displayValue" @input="onInput($event)" placeholder="Rp 0" :required="!$wire.newRabImport"
                                    class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
+                            @if($newRabImport)
+                                <p class="text-[10px] text-slate-500 mt-1">Nilai kontrak akan mengikuti total dari file RAB.</p>
+                            @endif
                             @if($newValue && is_numeric($newValue))
                                 <p class="text-[10px] text-blue-600 font-semibold mt-1">
                                     {{ \App\Support\CurrencyHelper::format($newValue) }} &bull; {{ \App\Support\CurrencyHelper::formatFull($newValue) }}
@@ -537,7 +540,7 @@
                             @else
                                 <p class="text-[10px] font-bold text-slate-600 mt-2">Import Excel RAB</p>
                             @endif
-                            <p class="text-[9px] text-slate-400 mt-0.5">No, Item, Sat, Vol, Hrg Sat, Subtotal</p>
+                            <p class="text-[9px] text-slate-400 mt-0.5">Item RAB dan total kontrak dibaca dari template.</p>
                         </label>
                         <label class="relative block border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-blue-400 hover:bg-blue-50/30 transition cursor-pointer overflow-hidden"
                                :class="{'border-blue-500 bg-blue-50/30': $wire.newSCurveImport}">
@@ -552,9 +555,11 @@
                             @else
                                 <p class="text-[10px] font-bold text-slate-600 mt-2">Upload Time-Schedule</p>
                             @endif
-                            <p class="text-[9px] text-slate-400 mt-0.5">Mg ke, Tgl Awal, Tgl Akhir, Rencana, Kumulatif</p>
+                            <p class="text-[9px] text-slate-400 mt-0.5">Progres rencana dan realisasi per minggu.</p>
                         </label>
                     </div>
+                    @error('newRabImport') <p class="text-[10px] text-rose-600 mt-2">{{ $message }}</p> @enderror
+                    @error('newSCurveImport') <p class="text-[10px] text-rose-600 mt-2">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="pt-5 border-t border-slate-100 flex items-center justify-end gap-3 shrink-0 mt-4">
@@ -562,9 +567,16 @@
                             class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">
                         Cancel
                     </button>
-                    <button type="submit" 
-                            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition shadow-md shadow-blue-500/25">
-                        Add Project
+                    <button type="submit" wire:loading.attr="disabled" wire:target="createProject"
+                            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-70 disabled:cursor-wait text-white text-sm font-semibold transition shadow-md shadow-blue-500/25">
+                        <span wire:loading.remove wire:target="createProject">Add Project</span>
+                        <span wire:loading.flex wire:target="createProject" class="items-center gap-2">
+                            <svg class="w-4 h-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Processing...
+                        </span>
                     </button>
                 </div>
             </form>
