@@ -33,6 +33,15 @@ class ProjectsCurrencyTest extends TestCase
             ->assertDontSee('Rp 12.50B');
     }
 
+    public function test_financial_tab_displays_full_numbers_for_profit_loss_and_eac(): void
+    {
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->assertSee('-Rp 1.814.423.077')
+            ->assertSee('Rp 9.800.000.000')
+            ->assertDontSee('-Rp 1,81 Miliar')
+            ->assertDontSee('Rp 9,8 Miliar');
+    }
+
     public function test_create_project_defaults_to_on_track_without_status_input(): void
     {
         Livewire::test(Projects::class)
@@ -53,6 +62,30 @@ class ProjectsCurrencyTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Gedung Uji Coba')
             ->assertSee('Rp 15.000.000.000');
+    }
+
+    public function test_newly_created_project_appears_first_even_after_reload(): void
+    {
+        $component = Livewire::test(Projects::class)
+            ->set('currentPage', 2)
+            ->set('sortKey', 'project_name')
+            ->set('newProjId', 'PRJ-097')
+            ->set('newProjName', 'Proyek Terbaru')
+            ->set('newSpk', 'SPK-2026-097')
+            ->set('newClient', 'PT Uji Coba')
+            ->set('newPm', 'Andi Pratama')
+            ->set('newValue', '1000000')
+            ->set('newStartDate', '2026-03-01')
+            ->set('newBastDate', '2026-12-31')
+            ->call('createProject')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $component->get('currentPage'));
+        $this->assertNull($component->get('sortKey'));
+        $this->assertSame('PRJ-097', $component->get('projects')[0]['project_id']);
+
+        $reloadedComponent = Livewire::test(Projects::class);
+        $this->assertSame('PRJ-097', $reloadedComponent->get('projects')[0]['project_id']);
     }
 
     public function test_create_project_imports_rab_and_time_schedule_templates(): void
@@ -97,6 +130,34 @@ class ProjectsCurrencyTest extends TestCase
         $this->assertSame('m2', $detail->get('boqItems')[0]['satuan']);
         $this->assertSame(1000.0, $detail->get('boqItems')[0]['harga_satuan']);
         $this->assertSame(1500.0, $detail->get('boqItems')[0]['subtotal']);
+    }
+
+    public function test_manual_contract_value_is_used_for_project_detail_when_rab_is_imported(): void
+    {
+        Livewire::test(Projects::class)
+            ->set('newProjId', 'PRJ-096')
+            ->set('newProjName', 'Proyek Nilai Kontrak Manual')
+            ->set('newSpk', 'SPK-2026-096')
+            ->set('newClient', 'PT Uji Kontrak')
+            ->set('newPm', 'Andi Pratama')
+            ->set('newValue', '420690000')
+            ->set('newStartDate', '2026-03-01')
+            ->set('newBastDate', '2026-12-31')
+            ->set('newRabImport', $this->excelUpload('rab-manual-value.xlsx', [
+                'B6' => 'NO', 'C6' => 'URAIAN PEKERJAAN', 'D6' => 'VOLUME',
+                'E6' => 'SAT', 'F6' => 'HARGA SATUAN', 'G6' => 'SUBTOTAL',
+                'B9' => '1', 'C9' => 'Pekerjaan uji', 'D9' => '1.50',
+                'E9' => 'm2', 'F9' => '1,000.00', 'G9' => '1,500.00',
+                'F10' => 'Total', 'G10' => '1,665.00',
+            ]))
+            ->call('createProject')
+            ->assertHasNoErrors();
+
+        $detail = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-096'])
+            ->assertSee('Rp 420.690.000');
+
+        $this->assertSame(420690000.0, $detail->get('bac'));
+        $this->assertSame(420690000.0, $detail->get('project')['contract_value']);
     }
 
     public function test_project_detail_displays_addendum_tab(): void

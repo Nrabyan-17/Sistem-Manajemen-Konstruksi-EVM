@@ -115,7 +115,9 @@ class Projects extends Component
         $weeklyData = $this->newSCurveImport
             ? $this->parseTimeScheduleExcel($this->newSCurveImport, $this->newStartDate)
             : null;
-        $contractValue = $rabData['contract_value'] ?? (float) $this->newValue;
+        $contractValue = $this->newValue !== '' && $this->newValue !== null
+            ? (float) $this->newValue
+            : ($rabData['contract_value'] ?? 0);
         $lastWeeklyEntry = $weeklyData ? end($weeklyData) : null;
         $progress = (float) ($lastWeeklyEntry['cumulative_actual_pct'] ?? 0);
         $plannedProgress = (float) ($lastWeeklyEntry['cumulative_plan_pct'] ?? 0);
@@ -148,7 +150,10 @@ class Projects extends Component
         ];
 
         ProjectMockData::create($newProjectObj);
-        $this->projects[] = $newProjectObj;
+        array_unshift($this->projects, $newProjectObj);
+        $this->currentPage = 1;
+        $this->sortKey = null;
+        $this->sortDir = 1;
 
         // Initialize history log
         $this->projectHistory[$projectId] = [

@@ -487,7 +487,7 @@
                             <input type="text" x-model="displayValue" @input="onInput($event)" placeholder="Rp 0" :required="!$wire.newRabImport"
                                    class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" />
                             @if($newRabImport)
-                                <p class="text-[10px] text-slate-500 mt-1">Nilai kontrak akan mengikuti total dari file RAB.</p>
+                                <p class="text-[10px] text-slate-500 mt-1">Jika diisi, nilai kontrak mengikuti nilai ini; jika kosong, gunakan total dari file RAB.</p>
                             @endif
                             @if($newValue && is_numeric($newValue))
                                 <p class="text-[10px] text-blue-600 font-semibold mt-1">

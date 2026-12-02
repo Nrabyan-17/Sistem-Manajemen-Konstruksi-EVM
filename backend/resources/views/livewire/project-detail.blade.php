@@ -391,7 +391,7 @@
             {{-- 3. Laba / Rugi (Termin Diterima - Actual Cost) --}}
             <div class="rounded-xl {{ $labaRugi >= 0 ? 'bg-emerald-50' : 'bg-rose-50' }} p-3">
                 <p class="text-[11px] font-semibold {{ $labaRugi >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">Laba / Rugi Realtime</p>
-                <p class="text-base font-extrabold mt-0.5 {{ $labaRugi >= 0 ? 'text-emerald-700' : 'text-rose-700' }}" title="{{ \App\Support\CurrencyHelper::formatFull($labaRugi, true) }}">{{ \App\Support\CurrencyHelper::formatDiff($labaRugi) }}</p>
+                <p class="text-base font-extrabold mt-0.5 {{ $labaRugi >= 0 ? 'text-emerald-700' : 'text-rose-700' }}" title="{{ \App\Support\CurrencyHelper::formatFull($labaRugi, true) }}">{{ \App\Support\CurrencyHelper::formatDiff($labaRugi, false) }}</p>
             </div>
         </div>
         <div class="mt-4 pt-3 border-t border-slate-100">
@@ -402,7 +402,7 @@
                 </div>
                 <div class="rounded-xl bg-slate-50 p-3">
                     <p class="text-[11px] text-slate-500">EAC (Estimate at Completion)</p>
-                    <p class="text-base font-extrabold text-slate-900 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($project['eac']) }}">{{ \App\Support\CurrencyHelper::format($project['eac']) }}</p>
+                    <p class="text-base font-extrabold text-slate-900 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($project['eac']) }}">{{ \App\Support\CurrencyHelper::formatFull($project['eac']) }}</p>
                 </div>
             </div>
         </div>

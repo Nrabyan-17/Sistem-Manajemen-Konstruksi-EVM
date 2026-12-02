@@ -57,9 +57,8 @@ class ProjectMockData
             ],
         ];
 
-        foreach (session()->get('created_projects', []) as $project) {
-            $projects[] = $project;
-        }
+        $createdProjects = array_reverse(array_values(session()->get('created_projects', [])));
+        $projects = array_merge($createdProjects, $projects);
 
         foreach (session()->get('project_overrides', []) as $projectId => $override) {
             foreach ($projects as $index => $project) {
