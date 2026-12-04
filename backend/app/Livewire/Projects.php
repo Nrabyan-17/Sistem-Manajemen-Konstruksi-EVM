@@ -118,9 +118,21 @@ class Projects extends Component
         $contractValue = $this->newValue !== '' && $this->newValue !== null
             ? (float) $this->newValue
             : ($rabData['contract_value'] ?? 0);
-        $lastWeeklyEntry = $weeklyData ? end($weeklyData) : null;
-        $progress = (float) ($lastWeeklyEntry['cumulative_actual_pct'] ?? 0);
-        $plannedProgress = (float) ($lastWeeklyEntry['cumulative_plan_pct'] ?? 0);
+        if ($weeklyData) {
+            $weeklyDataByWeek = collect($weeklyData)->sortBy('week')->values()->all();
+            $lastWeeklyEntry = end($weeklyDataByWeek);
+            $progress = (float) ($lastWeeklyEntry['cumulative_actual_pct'] ?? 0);
+            if ($progress <= 0) {
+                $progress = round(array_sum(array_column($weeklyDataByWeek, 'actual_pct')), 2);
+            }
+            $plannedProgress = (float) ($lastWeeklyEntry['cumulative_plan_pct'] ?? 0);
+            if ($plannedProgress <= 0) {
+                $plannedProgress = round(array_sum(array_column($weeklyDataByWeek, 'plan_pct')), 2);
+            }
+        } else {
+            $progress = 0;
+            $plannedProgress = 0;
+        }
 
         // Calculate remaining days
         $bast = new \DateTime($this->newBastDate);
@@ -302,15 +314,31 @@ class Projects extends Component
                 $runningActual = 0.0;
                 $start = new \DateTimeImmutable($projectStartDate);
                 foreach ($weekColumns as $columnIndex => $week) {
-                    $planPct = $this->parsePercentValue($rows[$summaryRows['plan']][$columnIndex] ?? 0);
-                    $actualPct = $this->parsePercentValue($rows[$summaryRows['actual']][$columnIndex] ?? 0);
+                    $planCell = $sheet->getCell([$columnIndex + 1, $summaryRows['plan'] + 1]);
+                    $actualRow = $summaryRows['actual'] ?? null;
+                    $actualCell = $actualRow !== null
+                        ? $sheet->getCell([$columnIndex + 1, $actualRow + 1])
+                        : null;
+                    $planPct = $this->parsePercentValue(
+                        $rows[$summaryRows['plan']][$columnIndex] ?? 0,
+                        $planCell
+                    );
+                    $actualPct = $actualRow !== null
+                        ? $this->parsePercentValue($rows[$actualRow][$columnIndex] ?? 0, $actualCell)
+                        : 0;
                     $runningPlan += $planPct;
                     $runningActual += $actualPct;
                     $cumulativePlan = isset($summaryRows['cumulative_plan'])
-                        ? $this->parsePercentValue($rows[$summaryRows['cumulative_plan']][$columnIndex] ?? $runningPlan)
+                        ? $this->parsePercentValue(
+                            $rows[$summaryRows['cumulative_plan']][$columnIndex] ?? $runningPlan,
+                            $sheet->getCell([$columnIndex + 1, $summaryRows['cumulative_plan'] + 1])
+                        )
                         : round($runningPlan, 2);
                     $cumulativeActual = isset($summaryRows['cumulative_actual'])
-                        ? $this->parsePercentValue($rows[$summaryRows['cumulative_actual']][$columnIndex] ?? $runningActual)
+                        ? $this->parsePercentValue(
+                            $rows[$summaryRows['cumulative_actual']][$columnIndex] ?? $runningActual,
+                            $sheet->getCell([$columnIndex + 1, $summaryRows['cumulative_actual'] + 1])
+                        )
                         : round($runningActual, 2);
                     $weekStart = $start->modify('+' . (($week - 1) * 7) . ' days');
 
@@ -345,12 +373,12 @@ class Projects extends Component
                 $endDate = $this->parseExcelDate($row[2] ?? '', $sheet->getCell([3, $i + 1]));
 
                 // Columns 3,4: Plan %, Cumulative Plan %
-                $planPct = $this->parsePercentValue($row[3] ?? 0);
-                $cumPlanPct = $this->parsePercentValue($row[4] ?? 0);
+                $planPct = $this->parsePercentValue($row[3] ?? 0, $sheet->getCell([4, $i + 1]));
+                $cumPlanPct = $this->parsePercentValue($row[4] ?? 0, $sheet->getCell([5, $i + 1]));
 
                 // Columns 5,6: Actual %, Cumulative Actual % (optional)
-                $actualPct = $this->parsePercentValue($row[5] ?? 0);
-                $cumActualPct = $this->parsePercentValue($row[6] ?? 0);
+                $actualPct = $this->parsePercentValue($row[5] ?? 0, $sheet->getCell([6, $i + 1]));
+                $cumActualPct = $this->parsePercentValue($row[6] ?? 0, $sheet->getCell([7, $i + 1]));
 
                 $items[] = [
                     'week' => $weekNum,
@@ -360,6 +388,7 @@ class Projects extends Component
                     'cumulative_plan_pct' => $cumPlanPct,
                     'actual_pct' => $actualPct,
                     'cumulative_actual_pct' => $cumActualPct,
+                    'deviasi' => round($planPct - $actualPct, 2),
                 ];
             }
 
@@ -454,9 +483,20 @@ class Projects extends Component
     /**
      * Parse a percentage value — handles both 0.0532 (fraction) and 5.32 (already %) forms.
      */
-    private function parsePercentValue($value): float
+    private function parsePercentValue($value, $cell = null): float
     {
-        return round($this->parseExcelNumber($value) ?? 0, 2);
+        $number = $this->parseExcelNumber($value) ?? 0;
+        $formatCode = '';
+
+        if ($cell && method_exists($cell, 'getStyle')) {
+            $formatCode = (string) $cell->getStyle()->getNumberFormat()->getFormatCode();
+        }
+
+        if ($formatCode !== '' && str_contains($formatCode, '%') && abs($number) <= 1) {
+            $number *= 100;
+        }
+
+        return round($number, 2);
     }
 
     public function render()

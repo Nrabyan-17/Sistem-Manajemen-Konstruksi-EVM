@@ -36,6 +36,8 @@ class ProjectsCurrencyTest extends TestCase
     public function test_financial_tab_displays_full_numbers_for_profit_loss_and_eac(): void
     {
         Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->assertSee('Rp 7.200.000.000')
+            ->assertDontSee('Rp 7,2 Miliar')
             ->assertSee('-Rp 1.814.423.077')
             ->assertSee('Rp 9.800.000.000')
             ->assertDontSee('-Rp 1,81 Miliar')
@@ -62,6 +64,29 @@ class ProjectsCurrencyTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Gedung Uji Coba')
             ->assertSee('Rp 15.000.000.000');
+    }
+
+    public function test_project_detail_edit_updates_master_data_and_closes_modal(): void
+    {
+        $component = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->call('openEditProjectModal')
+            ->assertSet('showEditProjectModal', true)
+            ->set('editProjectName', 'Grand Horizon Tower Revised')
+            ->set('editSpkNumber', 'SPK-2026-001-R')
+            ->set('editClient', 'PT ABC Revised')
+            ->set('editProjectManager', 'Andi Pratama Revised')
+            ->set('editLocation', 'Bandung')
+            ->set('editContractValue', '13000000000')
+            ->set('editStartDate', '2026-01-12')
+            ->set('editBastDate', '2026-12-31')
+            ->call('updateProject')
+            ->assertSet('showEditProjectModal', false)
+            ->assertSet('project.project_name', 'Grand Horizon Tower Revised')
+            ->assertSet('project.spk_number', 'SPK-2026-001-R')
+            ->assertSet('project.client', 'PT ABC Revised')
+            ->assertSet('project.project_manager', 'Andi Pratama Revised')
+            ->assertSet('project.location', 'Bandung')
+            ->assertSee('Grand Horizon Tower Revised');
     }
 
     public function test_newly_created_project_appears_first_even_after_reload(): void

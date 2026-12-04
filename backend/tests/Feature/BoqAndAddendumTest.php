@@ -16,6 +16,10 @@ class BoqAndAddendumTest extends TestCase
             ->assertSee('+ Addendum Waktu')
             ->assertSee('RAB Awal (Baseline BAC)')
             ->assertSee('Addendum Biaya (Item Baru)')
+            ->assertSee('Rp 2.300.000.000')
+            ->assertSee('+Rp 1.500.000.000')
+            ->assertDontSee('Rp 2,3 Miliar')
+            ->assertDontSee('+Rp 1,5 Miliar')
             ->assertSee('Addendum Waktu (EOT)');
     }
 

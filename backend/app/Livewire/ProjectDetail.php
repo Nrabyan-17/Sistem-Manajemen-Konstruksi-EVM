@@ -362,7 +362,10 @@ class ProjectDetail extends Component
     {
         $this->validate([
             'editProjectName' => 'required|string|min:3|max:255',
+            'editSpkNumber' => 'required|string|max:255',
+            'editClient' => 'required|string|max:255',
             'editProjectManager' => 'required|string|max:255',
+            'editLocation' => 'required|string|max:255',
             'editContractValue' => 'required|numeric|min:1',
             'editStartDate' => 'required|date',
             'editBastDate' => 'required|date|after_or_equal:editStartDate',
@@ -372,7 +375,10 @@ class ProjectDetail extends Component
 
         ProjectMockData::update($this->project['project_id'], [
             'project_name' => trim($this->editProjectName),
+            'spk_number' => trim($this->editSpkNumber),
+            'client' => trim($this->editClient),
             'project_manager' => trim($this->editProjectManager),
+            'location' => trim($this->editLocation),
             'contract_value' => (float) $this->editContractValue,
             'start_date' => $this->editStartDate,
             'bast_date' => $this->editBastDate,

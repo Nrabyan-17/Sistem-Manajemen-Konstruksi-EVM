@@ -386,7 +386,7 @@
             {{-- 2. Termin yang Diterima (Uang Masuk) --}}
             <div class="rounded-xl bg-blue-50 p-3">
                 <p class="text-[11px] text-blue-600 font-semibold">Termin Diterima (Uang Masuk)</p>
-                <p class="text-base font-extrabold text-blue-800 mt-0.5" title="{{ \App\Support\CurrencyHelper::formatFull($terminDiterima) }}">{{ \App\Support\CurrencyHelper::format($terminDiterima) }}</p>
+                <p class="text-base font-extrabold text-blue-800 mt-0.5">{{ \App\Support\CurrencyHelper::formatFull($terminDiterima) }}</p>
             </div>
             {{-- 3. Laba / Rugi (Termin Diterima - Actual Cost) --}}
             <div class="rounded-xl {{ $labaRugi >= 0 ? 'bg-emerald-50' : 'bg-rose-50' }} p-3">
@@ -422,13 +422,19 @@
             </div>
 
             {{-- Card 2: Addendum Biaya --}}
-            @php $totAddVal = array_reduce($addendums, fn($c, $a) => $c + abs($a['value'] ?? 0), 0); @endphp
+            @php
+                $totAddVal = array_reduce(
+                    array_filter($addendums, fn ($a) => ($a['status'] ?? '') !== 'VOID'),
+                    fn ($c, $a) => $c + abs($a['value'] ?? 0),
+                    0
+                );
+            @endphp
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
                 <div class="flex items-center justify-between">
                     <p class="text-xs font-semibold text-slate-500">Addendum Biaya (Item Baru)</p>
                 </div>
                 <div class="flex items-baseline gap-2 mt-1">
-                    <p class="text-lg font-extrabold text-slate-900" title="{{ \App\Support\CurrencyHelper::formatFull($totAddVal) }}">{{ \App\Support\CurrencyHelper::format($totAddVal) }}</p>
+                    <p class="text-lg font-extrabold text-slate-900">{{ \App\Support\CurrencyHelper::formatFull($totAddVal) }}</p>
                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full
                         {{ $riskLevel === 'ON TRACK' ? 'bg-emerald-50 text-emerald-700' : '' }}
                         {{ $riskLevel === 'AT RISK' ? 'bg-amber-50 text-amber-700' : '' }}
@@ -572,8 +578,8 @@
                                     @if($isTime)
                                         <span class="text-indigo-700">+{{ $a['days_added'] ?? 0 }} Hari</span>
                                     @else
-                                        <span class="{{ $a['value'] >= 0 ? 'text-rose-600' : 'text-emerald-600' }}" title="{{ \App\Support\CurrencyHelper::formatFull($a['value'], true) }}">
-                                            {{ \App\Support\CurrencyHelper::formatDiff($a['value']) }}
+                                        <span class="{{ $a['value'] >= 0 ? 'text-rose-600' : 'text-emerald-600' }}">
+                                            {{ \App\Support\CurrencyHelper::formatFull($a['value'], true) }}
                                         </span>
                                     @endif
                                 </td>
@@ -737,10 +743,10 @@
                             <label class="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-blue-400 hover:bg-blue-50/30 transition cursor-pointer">
                                 <input type="file" wire:model="editRabImport" accept=".xlsx,.xls,.csv" class="sr-only" />
                                 <svg viewBox="0 0 24 24" class="w-6 h-6 mx-auto text-slate-400" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                    <path d="M8 3.8V8.5C8 9.05 8.45 9.5 9 9.5H14.5L18 13V18.2C18 18.75 17.55 19.2 17 19.2H7C6.45 19.2 6 18.75 6 18.2V4.8C6 4.25 6.45 3.8 7 3.8H8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                                    <path d="M14.5 9.5V3.8L18 7.3H14.5V9.5Z" fill="currentColor" opacity="0.2"/>
-                                    <path d="M8.5 13.5H15.5M8.5 16.2H13.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                                    <path d="M9.5 9.5V11.5M12 9.5V11.5M14.5 9.5V11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                                    <path d="M6.5 2.75H14L19 7.75V20A1.25 1.25 0 0 1 17.75 21.25H6.5A1.25 1.25 0 0 1 5.25 20V4A1.25 1.25 0 0 1 6.5 2.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                    <path d="M14 2.75V7.75H19" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                    <rect x="7.5" y="11" width="9" height="7.25" rx="1" fill="#16A34A"/>
+                                    <path d="M9.5 13L14.5 16.5M14.5 13L9.5 16.5" stroke="white" stroke-width="1.4" stroke-linecap="round"/>
                                 </svg>
                                 <p class="text-[10px] font-bold text-slate-600 mt-2">Import Excel RAB</p>
                                 <p class="text-[9px] text-slate-400 mt-0.5">No, Item, Sat, Vol, Hrg Sat, Subtotal</p>
@@ -752,9 +758,10 @@
                             <label class="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-blue-400 hover:bg-blue-50/30 transition cursor-pointer">
                                 <input type="file" wire:model="editSCurveImport" accept=".xlsx,.xls,.csv" class="sr-only" />
                                 <svg viewBox="0 0 24 24" class="w-6 h-6 mx-auto text-slate-400" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                    <path d="M5 15.5L9.5 11L12.5 14L18.5 8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <path d="M15.8 8.5H18.5V11.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.7"/>
+                                    <path d="M6.5 2.75H14L19 7.75V20A1.25 1.25 0 0 1 17.75 21.25H6.5A1.25 1.25 0 0 1 5.25 20V4A1.25 1.25 0 0 1 6.5 2.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                    <path d="M14 2.75V7.75H19" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                    <rect x="7.5" y="11" width="9" height="7.25" rx="1" fill="#16A34A"/>
+                                    <path d="M9.5 13L14.5 16.5M14.5 13L9.5 16.5" stroke="white" stroke-width="1.4" stroke-linecap="round"/>
                                 </svg>
                                 <p class="text-[10px] font-bold text-slate-600 mt-2">Upload/Import Time-Schedule via Excel</p>
                                 <p class="text-[9px] text-slate-400 mt-0.5">Mg ke, Tgl Awal, Tgl Akhir, Rencana, Kumulatif</p>
@@ -768,7 +775,13 @@
 
                     <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
                         <button type="button" @click="showEditProjectModal = false; $wire.closeEditProjectModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">Cancel</button>
-                        <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm shadow-blue-500/25">Save Changes</button>
+                        <button type="submit"
+                                wire:loading.attr="disabled"
+                                wire:target="updateProject"
+                                class="px-4 py-2.5 rounded-xl bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed transition shadow-sm shadow-blue-500/25">
+                            <span wire:loading.remove wire:target="updateProject">Save Changes</span>
+                            <span wire:loading wire:target="updateProject">Saving...</span>
+                        </button>
                     </div>
                 </form>
             </div>
@@ -1632,7 +1645,7 @@
                     datasets: [
                         { label: 'BCWS (Planned)', data: @json($sCurveBcws), borderColor: '#2563EB', backgroundColor: 'rgba(37,99,235,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: true, pointRadius: 3, borderWidth: 2 },
                         { label: 'BCWP (Earned)', data: @json($sCurveBcwp), borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, borderWidth: 2, spanGaps: false },
-                        { label: 'ACWP (Actual)', data: @json($sCurveAcwp), borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 4, pointStyle: 'circle', borderWidth: 3, borderDash: [5,3], spanGaps: false },
+                        { label: 'ACWP (Actual)', data: @json($sCurveAcwp), borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, pointStyle: 'circle', borderWidth: 2, borderDash: [5,3], spanGaps: false },
                         { label: 'Deviasi', data: @json($sCurveDeviasi), borderColor: '#E11D48', backgroundColor: 'rgba(225,29,72,0.8)', showLine: false, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, borderWidth: 0, fill: false, spanGaps: false }
                     ]
                 },
