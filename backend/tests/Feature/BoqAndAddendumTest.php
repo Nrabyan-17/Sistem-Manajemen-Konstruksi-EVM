@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\ProjectDetail;
+use App\Support\ProjectMockData;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -145,6 +146,59 @@ class BoqAndAddendumTest extends TestCase
         $this->assertEquals(2.00, $lastItem['plan_pct']);
         $this->assertEquals(2.50, $lastItem['actual_pct']);
         $this->assertEquals(-0.50, $lastItem['deviasi']);
+    }
+
+    public function test_import_acwp_excel_updates_weekly_costs_and_s_curve(): void
+    {
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'acwp.csv',
+            "Minggu,ACWP (Rp)\n1,100000000\n2,250000000"
+        );
+
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->assertSee('Import ACWS/ACWP Excel')
+            ->set('acwpImportFile', $file)
+            ->assertHasNoErrors()
+            ->assertDispatched('acwp-imported')
+            ->assertSet('acwp', 350000000)
+            ->assertSee('Rp 100.000.000')
+            ->assertSee('Rp 350.000.000');
+    }
+
+    public function test_import_acwp_excel_populates_new_project_without_schedule_data(): void
+    {
+        ProjectMockData::create([
+            'project_id' => 'PRJ-ACWP-TEST',
+            'project_name' => 'Proyek ACWP Test',
+            'spk_number' => 'SPK-ACWP-TEST',
+            'client' => 'PT Test',
+            'project_manager' => 'Test Manager',
+            'location' => 'Jakarta',
+            'contract_value' => 1000000000,
+            'start_date' => '2026-01-01',
+            'bast_date' => '2026-12-31',
+            'remaining_days' => 0,
+            'progress' => 0,
+            'cpi' => 1,
+            'spi' => 1,
+            'schedule_imported' => false,
+            'eac' => 1000000000,
+            'status' => 'ON TRACK',
+            'termin_diterima' => 0,
+            'last_updated' => '2026-01-01',
+        ]);
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'acwp-new-project.csv',
+            "Minggu,ACWS (Rp)\n1,125000000"
+        );
+
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-ACWP-TEST'])
+            ->set('acwpImportFile', $file)
+            ->assertHasNoErrors()
+            ->assertSet('acwp', 125000000)
+            ->assertSet('sCurveWeeks', ['W1'])
+            ->assertSet('sCurveAcwp', [125000000.0])
+            ->assertSee('Rp 125.000.000');
     }
 
     public function test_weekly_progress_auto_calculates_dates_and_plan_when_week_changes(): void

@@ -36,6 +36,11 @@
     showToast = true;
     setTimeout(() => showToast = false, 3000);
 "
+@acwp-imported.window="
+    toastMessage = $event.detail.message;
+    showToast = true;
+    setTimeout(() => showToast = false, 3000);
+"
 @rab-item-saved.window="
     showRabModal = false;
     toastMessage = $event.detail.message;
@@ -225,7 +230,8 @@
 
             <div class="relative w-full mt-4" style="height:320px;" wire:ignore
                  x-data="sCurveDetailChart"
-                 @weekly-progress-saved.window="$nextTick(() => renderChart())">
+                 @weekly-progress-saved.window="$nextTick(() => renderChart())"
+                 @acwp-imported.window="$nextTick(() => renderChart())">
                 <canvas x-ref="sCurveCanvas" id="sCurveChart"></canvas>
             </div>
         </div>
@@ -250,9 +256,26 @@
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
                 <div>
                     <h3 class="text-base font-bold text-slate-900">Rincian Riwayat Laporan Progres Mingguan</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Data kurva S rencana vs realisasi mingguan dan kumulatif proyek</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Data progres mingguan serta ACWP aktual (Excel: kolom Minggu dan ACWP/ACWS per minggu)</p>
                 </div>
                 <div class="flex items-center gap-2">
+                    <input type="file"
+                           wire:model="acwpImportFile"
+                           accept=".xlsx,.xls,.csv"
+                           x-ref="acwpImportFile"
+                           class="hidden">
+                    <button type="button"
+                            @click="$refs.acwpImportFile.click()"
+                            wire:loading.attr="disabled"
+                            wire:target="acwpImportFile"
+                            title="Excel berisi kolom Minggu dan ACWP/ACWS (Rp), dengan biaya aktual tiap minggu"
+                            class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+                        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5V19a1 1 0 001 1h12a1 1 0 001-1v-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span wire:loading.remove wire:target="acwpImportFile">Import ACWS/ACWP Excel</span>
+                        <span wire:loading wire:target="acwpImportFile">Mengimpor...</span>
+                    </button>
                     <button type="button" @click="actualProgress = ''; showWeeklyModal = true"
                             class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition shadow-sm flex items-center gap-1.5 cursor-pointer">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -262,6 +285,9 @@
                     </button>
                 </div>
             </div>
+            @error('acwpImportFile')
+                <p class="px-5 pb-3 text-xs text-rose-600">{{ $message }}</p>
+            @enderror
             @if(count($weeklyProgress) === 0)
                 <div class="py-8 text-center text-xs text-slate-400">
                     Belum ada data laporan mingguan yang tercatat untuk project ini.
@@ -277,6 +303,8 @@
                                 <th class="p-3.5 text-right">Kum. Rencana (%)</th>
                                 <th class="p-3.5 text-right">Realisasi (%)</th>
                                 <th class="p-3.5 text-right">Kum. Realisasi (%)</th>
+                                <th class="p-3.5 text-right">ACWP Mingguan</th>
+                                <th class="p-3.5 text-right">ACWP Kumulatif</th>
                                 <th class="p-3.5 text-right">Deviasi (%)</th>
                                 <th class="p-3.5 text-center">Status</th>
                                 <th class="p-3.5 text-center">Dokumen</th>
@@ -296,6 +324,8 @@
                                     <td class="p-3.5 text-right font-bold text-blue-700 bg-blue-50/30">{{ number_format($wp['cumulative_plan_pct'] ?? 0, 2) }}%</td>
                                     <td class="p-3.5 text-right font-bold text-slate-900">{{ number_format($wp['actual_pct'], 2) }}%</td>
                                     <td class="p-3.5 text-right font-extrabold text-emerald-700 bg-emerald-50/30">{{ number_format($wp['cumulative_actual_pct'] ?? 0, 2) }}%</td>
+                                    <td class="p-3.5 text-right font-semibold text-slate-600">{{ isset($wp['acwp_weekly']) ? \App\Support\CurrencyHelper::formatFull($wp['acwp_weekly']) : '—' }}</td>
+                                    <td class="p-3.5 text-right font-extrabold text-orange-700">{{ isset($wp['cumulative_acwp']) ? \App\Support\CurrencyHelper::formatFull($wp['cumulative_acwp']) : '—' }}</td>
                                     <td class="p-3.5 text-right font-extrabold {{ $dev <= 0 ? 'text-emerald-600' : 'text-rose-600' }}">
                                         {{ $dev > 0 ? '+' : '' }}{{ number_format($dev, 2) }}%
                                     </td>

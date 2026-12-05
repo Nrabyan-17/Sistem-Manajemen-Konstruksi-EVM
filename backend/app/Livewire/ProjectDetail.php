@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Support\ProjectMockData;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -44,6 +45,8 @@ class ProjectDetail extends Component
 
     // Weekly Progress Data (Poin 9 Revisi)
     public array $weeklyProgress = [];
+
+    public $acwpImportFile = null;
 
     // Weekly Report Input Modal State
     public bool $showWeeklyModal = false;
@@ -138,6 +141,15 @@ class ProjectDetail extends Component
         $this->bac  = (float) $project['contract_value'];
         $this->bcwp = $this->bac * ($project['progress'] / 100);
         $this->acwp = $this->bcwp / $project['cpi'];
+        $importedAcwpEntries = array_filter(
+            $this->weeklyProgress,
+            fn ($entry) => array_key_exists('cumulative_acwp', $entry)
+        );
+        if ($importedAcwpEntries) {
+            usort($importedAcwpEntries, fn ($a, $b) => $a['week'] <=> $b['week']);
+            $lastAcwpEntry = end($importedAcwpEntries);
+            $this->acwp = (float) $lastAcwpEntry['cumulative_acwp'];
+        }
         $lastWeeklyEntry = $this->weeklyProgress ? end($this->weeklyProgress) : null;
         $this->bcws = !empty($project['schedule_imported']) && $lastWeeklyEntry
             ? $this->bac * ((float) $lastWeeklyEntry['cumulative_plan_pct'] / 100)
@@ -169,7 +181,11 @@ class ProjectDetail extends Component
             $this->riskLevel = 'CRITICAL';
         }
 
-        if (!empty($project['schedule_imported']) && $this->weeklyProgress) {
+        $hasImportedAcwp = (bool) array_filter(
+            $this->weeklyProgress,
+            fn ($entry) => array_key_exists('cumulative_acwp', $entry)
+        );
+        if ((!empty($project['schedule_imported']) || $hasImportedAcwp) && $this->weeklyProgress) {
             $curveEntries = $this->weeklyProgress;
             usort($curveEntries, fn ($a, $b) => $a['week'] <=> $b['week']);
             $runningPlan = 0.0;
@@ -185,14 +201,21 @@ class ProjectDetail extends Component
                 $runningActual += (float) ($entry['actual_pct'] ?? 0);
                 $planPct = (float) ($entry['cumulative_plan_pct'] ?? $runningPlan);
                 $actualPct = (float) ($entry['cumulative_actual_pct'] ?? $runningActual);
-                $bcwsValue = round($this->bac * $planPct / 100);
-                $bcwpValue = round($this->bac * $actualPct / 100);
+                $hasSchedule = !empty($project['schedule_imported']);
+                $bcwsValue = $hasSchedule ? round($this->bac * $planPct / 100) : null;
+                $bcwpValue = $hasSchedule ? round($this->bac * $actualPct / 100) : null;
 
                 $this->sCurveWeeks[] = 'W' . $entry['week'];
                 $this->sCurveBcws[] = $bcwsValue;
                 $this->sCurveBcwp[] = $bcwpValue;
-                $this->sCurveAcwp[] = round($bcwpValue / max(0.01, (float) ($project['cpi'] ?? 1)));
-                $this->sCurveDeviasi[] = $bcwsValue - $bcwpValue;
+                $this->sCurveAcwp[] = array_key_exists('cumulative_acwp', $entry)
+                    ? (float) $entry['cumulative_acwp']
+                    : ($bcwpValue !== null
+                        ? round($bcwpValue / max(0.01, (float) ($project['cpi'] ?? 1)))
+                        : null);
+                $this->sCurveDeviasi[] = $bcwsValue !== null && $bcwpValue !== null
+                    ? $bcwsValue - $bcwpValue
+                    : null;
             }
         } else {
             // ===== S-Curve series (12 fortnightly checkpoints, normalized S-shape) =====
@@ -479,6 +502,79 @@ class ProjectDetail extends Component
         return round($remainingPlan / $remainingWeeks, 2);
     }
 
+    public function updatedAcwpImportFile(): void
+    {
+        $this->validate([
+            'acwpImportFile' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ]);
+
+        $importedCosts = $this->parseAcwpExcel($this->acwpImportFile);
+        $entriesByWeek = [];
+        foreach ($this->weeklyProgress as $entry) {
+            $entry['acwp_weekly'] = (float) ($entry['acwp_weekly'] ?? 0);
+            unset($entry['cumulative_acwp']);
+            $entriesByWeek[(int) $entry['week']] = $entry;
+        }
+
+        foreach ($importedCosts as $week => $cost) {
+            if (!isset($entriesByWeek[$week])) {
+                $weekStart = new \DateTimeImmutable($this->project['start_date']);
+                $weekStart = $weekStart->modify('+' . (($week - 1) * 7) . ' days');
+                $entriesByWeek[$week] = [
+                    'week' => $week,
+                    'start_date' => $weekStart->format('Y-m-d'),
+                    'end_date' => $weekStart->modify('+6 days')->format('Y-m-d'),
+                    'plan_pct' => 0.0,
+                    'cumulative_plan_pct' => 0.0,
+                    'actual_pct' => 0.0,
+                    'cumulative_actual_pct' => 0.0,
+                    'deviasi' => 0.0,
+                ];
+            }
+            $entriesByWeek[$week]['acwp_weekly'] = $cost;
+        }
+
+        ksort($entriesByWeek);
+        $runningAcwp = 0.0;
+        foreach ($entriesByWeek as &$entry) {
+            $runningAcwp += (float) ($entry['acwp_weekly'] ?? 0);
+            $entry['cumulative_acwp'] = $runningAcwp;
+        }
+        unset($entry);
+
+        $this->weeklyProgress = array_values($entriesByWeek);
+        ProjectMockData::updateWeeklyProgress($this->project['project_id'], $this->weeklyProgress);
+
+        $lastEntry = end($this->weeklyProgress);
+        $this->acwp = (float) ($lastEntry['cumulative_acwp'] ?? 0);
+        $this->cv = $this->bcwp - $this->acwp;
+        $this->labaRugi = $this->terminDiterima - $this->acwp;
+        $this->sCurveWeeks = [];
+        $this->sCurveBcws = [];
+        $this->sCurveBcwp = [];
+        $this->sCurveAcwp = [];
+        $this->sCurveDeviasi = [];
+        $hasSchedule = !empty($this->project['schedule_imported']);
+        foreach ($this->weeklyProgress as $entry) {
+            $planPct = (float) ($entry['cumulative_plan_pct'] ?? 0);
+            $actualPct = (float) ($entry['cumulative_actual_pct'] ?? 0);
+            $bcwsValue = $hasSchedule ? round($this->bac * $planPct / 100) : null;
+            $bcwpValue = $hasSchedule ? round($this->bac * $actualPct / 100) : null;
+
+            $this->sCurveWeeks[] = 'W' . $entry['week'];
+            $this->sCurveBcws[] = $bcwsValue;
+            $this->sCurveBcwp[] = $bcwpValue;
+            $this->sCurveAcwp[] = (float) ($entry['cumulative_acwp'] ?? 0);
+            $this->sCurveDeviasi[] = $bcwsValue !== null && $bcwpValue !== null
+                ? $bcwsValue - $bcwpValue
+                : null;
+        }
+        $this->acwpImportFile = null;
+        $this->resetValidation('acwpImportFile');
+
+        $this->dispatch('acwp-imported', message: 'Data ACWP berhasil diimpor.');
+    }
+
     public function updateCalculatedDatesAndPlan(): void
     {
         if (empty($this->project['start_date'])) return;
@@ -542,6 +638,14 @@ class ProjectDetail extends Component
             'deviasi' => $deviasi,
             'pdf_path' => $pdfPath,
         ];
+        $previousAcwpEntry = collect($this->weeklyProgress)
+            ->filter(fn ($entry) => array_key_exists('cumulative_acwp', $entry))
+            ->sortByDesc('week')
+            ->first();
+        if ($previousAcwpEntry) {
+            $newEntry['acwp_weekly'] = 0.0;
+            $newEntry['cumulative_acwp'] = (float) $previousAcwpEntry['cumulative_acwp'];
+        }
 
         $this->weeklyProgress[] = $newEntry;
         ProjectMockData::updateWeeklyProgress($this->project['project_id'], $this->weeklyProgress);
@@ -550,7 +654,7 @@ class ProjectDetail extends Component
         // Update project EVM metrics
         $this->project['progress'] = $newEntry['cumulative_actual_pct'];
         $this->bcwp = $this->bac * ($this->project['progress'] / 100);
-        $this->acwp = $this->bcwp / max(0.01, $this->project['cpi'] ?? 1);
+        $this->acwp = (float) ($newEntry['cumulative_acwp'] ?? ($this->bcwp / max(0.01, $this->project['cpi'] ?? 1)));
         $this->bcws = $this->bac * ($newEntry['cumulative_plan_pct'] / 100);
         $this->cv   = $this->bcwp - $this->acwp;
         $this->sv   = $this->bcwp - $this->bcws;
@@ -949,6 +1053,123 @@ class ProjectDetail extends Component
     }
 
     // ===== Excel Parsing Helpers =====
+
+    private function parseAcwpExcel($file): array
+    {
+        try {
+            $spreadsheet = IOFactory::load($file->getRealPath());
+            $sheet = $spreadsheet->getActiveSheet();
+            $rows = $sheet->toArray(null, true, true, false);
+            $headerRow = null;
+            $weekColumn = null;
+            $costColumn = null;
+
+            foreach ($rows as $rowIndex => $row) {
+                foreach ($row as $columnIndex => $value) {
+                    $header = preg_replace('/[^a-z0-9]/', '', mb_strtolower(trim((string) $value)));
+                    if (in_array($header, ['minggu', 'mingguke', 'mgke', 'week', 'weekno', 'weeknumber'], true)) {
+                        $weekColumn = $columnIndex;
+                    }
+                    if (str_contains($header, 'acwp') || str_contains($header, 'acws') || str_contains($header, 'biayaaktual')) {
+                        $costColumn = $columnIndex;
+                    }
+                }
+
+                if ($weekColumn !== null && $costColumn !== null) {
+                    $headerRow = $rowIndex;
+                    break;
+                }
+                $weekColumn = null;
+                $costColumn = null;
+            }
+
+            if ($headerRow === null) {
+                throw ValidationException::withMessages([
+                    'acwpImportFile' => 'Header Excel wajib memiliki kolom Minggu dan ACWP/ACWS (Rp).',
+                ]);
+            }
+
+            $costs = [];
+            foreach (array_slice($rows, $headerRow + 1, null, true) as $rowIndex => $row) {
+                $weekValue = trim((string) ($row[$weekColumn] ?? ''));
+                $costValue = $row[$costColumn] ?? null;
+                if ($weekValue === '' && ($costValue === null || trim((string) $costValue) === '')) {
+                    continue;
+                }
+
+                if (!preg_match('/\d+/', $weekValue, $matches)) {
+                    throw ValidationException::withMessages([
+                        'acwpImportFile' => 'Nomor minggu tidak valid pada baris ' . ($rowIndex + 1) . '.',
+                    ]);
+                }
+
+                $week = (int) $matches[0];
+                $cost = $this->parseAcwpAmount($costValue);
+                if ($week < 1 || $cost === null || $cost < 0) {
+                    throw ValidationException::withMessages([
+                        'acwpImportFile' => 'Minggu dan nilai ACWP harus berupa angka valid (nilai ACWP tidak boleh negatif) pada baris ' . ($rowIndex + 1) . '.',
+                    ]);
+                }
+                if (array_key_exists($week, $costs)) {
+                    throw ValidationException::withMessages([
+                        'acwpImportFile' => 'Nomor minggu ' . $week . ' muncul lebih dari sekali.',
+                    ]);
+                }
+
+                $costs[$week] = $cost;
+            }
+
+            if (!$costs) {
+                throw ValidationException::withMessages([
+                    'acwpImportFile' => 'File Excel tidak berisi data biaya mingguan.',
+                ]);
+            }
+
+            ksort($costs);
+            return $costs;
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw ValidationException::withMessages([
+                'acwpImportFile' => 'File ACWP tidak dapat dibaca. Pastikan format Excel sesuai petunjuk.',
+            ]);
+        }
+    }
+
+    private function parseAcwpAmount($value): ?float
+    {
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        $value = trim(str_replace(["\xc2\xa0", ' ', 'Rp', 'rp', 'IDR', 'idr'], '', (string) $value));
+        if ($value === '') {
+            return null;
+        }
+
+        $lastComma = strrpos($value, ',');
+        $lastDot = strrpos($value, '.');
+        if ($lastComma !== false && $lastDot !== false) {
+            if ($lastComma > $lastDot) {
+                $value = str_replace('.', '', $value);
+                $value = str_replace(',', '.', $value);
+            } else {
+                $value = str_replace(',', '', $value);
+            }
+        } elseif ($lastComma !== false) {
+            $decimals = strlen($value) - $lastComma - 1;
+            $value = $decimals > 0 && $decimals <= 2
+                ? str_replace(',', '.', $value)
+                : str_replace(',', '', $value);
+        } elseif ($lastDot !== false) {
+            $decimals = strlen($value) - $lastDot - 1;
+            if (substr_count($value, '.') > 1 || $decimals > 2) {
+                $value = str_replace('.', '', $value);
+            }
+        }
+
+        return is_numeric($value) ? (float) $value : null;
+    }
 
     /**
      * Parse an RAB Excel file into BOQ item rows.
