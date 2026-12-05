@@ -148,6 +148,40 @@ class BoqAndAddendumTest extends TestCase
         $this->assertEquals(-0.50, $lastItem['deviasi']);
     }
 
+    public function test_weekly_actual_progress_can_be_edited_and_recalculates_project_progress(): void
+    {
+        ProjectMockData::update('PRJ-001', ['schedule_imported' => true]);
+
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->assertSee('Realisasi Minggu Ini (%)')
+            ->call('openEditWeeklyProgressModal', 1)
+            ->assertSet('showEditWeeklyProgressModal', true)
+            ->set('editWeeklyActualPct', '1.00')
+            ->call('updateWeeklyProgressActual')
+            ->assertSet('showEditWeeklyProgressModal', false)
+            ->assertDispatched('weekly-progress-updated')
+            ->assertSet('weeklyProgress.0.actual_pct', 1.0)
+            ->assertSet('weeklyProgress.0.cumulative_actual_pct', 1.0)
+            ->assertSet('weeklyProgress.1.cumulative_actual_pct', 1.9)
+            ->assertSet('project.progress', 75.55)
+            ->assertSet('sCurveBcwp.0', 125000000);
+
+        $reloaded = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001']);
+        $this->assertSame(75.55, $reloaded->get('project')['progress']);
+        $this->assertSame(1.0, $reloaded->get('weeklyProgress')[0]['actual_pct']);
+    }
+
+    public function test_weekly_actual_edit_cannot_raise_total_progress_over_one_hundred_percent(): void
+    {
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->call('openEditWeeklyProgressModal', 25)
+            ->set('editWeeklyActualPct', '100')
+            ->call('updateWeeklyProgressActual')
+            ->assertHasErrors('editWeeklyActualPct')
+            ->assertSet('showEditWeeklyProgressModal', true)
+            ->assertSet('weeklyProgress.24.actual_pct', 2.5);
+    }
+
     public function test_import_acwp_excel_updates_weekly_costs_and_s_curve(): void
     {
         $file = \Illuminate\Http\UploadedFile::fake()->createWithContent(

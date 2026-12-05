@@ -5,6 +5,7 @@
     showAddendumCostModal: false,
     showAddendumTimeModal: false,
     showEditProjectModal: @entangle('showEditProjectModal'),
+    showEditWeeklyProgressModal: @entangle('showEditWeeklyProgressModal'),
     addendumModalTab: 'detail',
     addendumTimeModalTab: 'detail',
     toastMessage: '',
@@ -32,6 +33,12 @@
 }"
 @weekly-progress-saved.window="
     showWeeklyModal = false;
+    toastMessage = $event.detail.message;
+    showToast = true;
+    setTimeout(() => showToast = false, 3000);
+"
+@weekly-progress-updated.window="
+    showEditWeeklyProgressModal = false;
     toastMessage = $event.detail.message;
     showToast = true;
     setTimeout(() => showToast = false, 3000);
@@ -231,6 +238,7 @@
             <div class="relative w-full mt-4" style="height:320px;" wire:ignore
                  x-data="sCurveDetailChart"
                  @weekly-progress-saved.window="$nextTick(() => renderChart())"
+                 @weekly-progress-updated.window="$nextTick(() => renderChart())"
                  @acwp-imported.window="$nextTick(() => renderChart())">
                 <canvas x-ref="sCurveCanvas" id="sCurveChart"></canvas>
             </div>
@@ -308,6 +316,7 @@
                                 <th class="p-3.5 text-right">Deviasi (%)</th>
                                 <th class="p-3.5 text-center">Status</th>
                                 <th class="p-3.5 text-center">Dokumen</th>
+                                <th class="p-3.5 text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -385,6 +394,16 @@
                                         @else
                                             <span class="text-slate-300 text-[10px]">—</span>
                                         @endif
+                                    </td>
+                                    <td class="p-3.5 text-center">
+                                        <button type="button"
+                                                wire:click="openEditWeeklyProgressModal({{ $wp['week'] }})"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-[10px] font-bold transition">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.862 4.487l2.651 2.651M5 19l4.5-1 9.5-9.5a1.875 1.875 0 00-2.65-2.65L6.85 15.35 5 19z"/>
+                                            </svg>
+                                            Edit
+                                        </button>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1102,6 +1121,50 @@
                 </div>
                 </form>
 
+        </div>
+    </div>
+
+    {{-- MODAL: EDIT WEEKLY ACTUAL PROGRESS --}}
+    <div x-show="showEditWeeklyProgressModal"
+         x-cloak
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+         style="display: none;">
+        <div @click.outside="$wire.closeEditWeeklyProgressModal()"
+             class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100">
+                <h3 class="text-base font-extrabold text-slate-900">Edit Realisasi Mingguan</h3>
+                <p class="text-xs text-slate-500 mt-1">Perubahan realisasi akan menghitung ulang progres kumulatif dan Kurva-S.</p>
+            </div>
+            <form wire:submit.prevent="updateWeeklyProgressActual" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Minggu ke-</label>
+                    <input type="text" value="W{{ $editingWeeklyProgressWeek }}" readonly
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-600" />
+                </div>
+                <div>
+                    <label for="edit-weekly-actual" class="block text-xs font-bold text-slate-700 mb-1.5">Realisasi Minggu Ini (%)</label>
+                    <input id="edit-weekly-actual" type="number" wire:model="editWeeklyActualPct" min="0" max="100" step="0.01" required
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    @error('editWeeklyActualPct') <p class="mt-1.5 text-xs text-rose-600">{{ $message }}</p> @enderror
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" wire:click="closeEditWeeklyProgressModal"
+                            class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                        Batal
+                    </button>
+                    <button type="submit" wire:loading.attr="disabled" wire:target="updateWeeklyProgressActual"
+                            class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-sm font-semibold text-white">
+                        <span wire:loading.remove wire:target="updateWeeklyProgressActual">Simpan Perubahan</span>
+                        <span wire:loading wire:target="updateWeeklyProgressActual">Menyimpan...</span>
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 

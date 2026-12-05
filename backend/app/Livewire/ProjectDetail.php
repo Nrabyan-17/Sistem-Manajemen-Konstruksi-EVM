@@ -46,6 +46,10 @@ class ProjectDetail extends Component
     // Weekly Progress Data (Poin 9 Revisi)
     public array $weeklyProgress = [];
 
+    public bool $showEditWeeklyProgressModal = false;
+    public int $editingWeeklyProgressWeek = 0;
+    public string $editWeeklyActualPct = '';
+
     public $acwpImportFile = null;
 
     // Weekly Report Input Modal State
@@ -445,6 +449,86 @@ class ProjectDetail extends Component
         $lastWeek = end($this->weeklyProgress);
         $this->inputWeekNumber = $lastWeek ? (int) $lastWeek['week'] + 1 : 1;
         $this->updateCalculatedDatesAndPlan();
+    }
+
+    public function openEditWeeklyProgressModal(int $week): void
+    {
+        foreach ($this->weeklyProgress as $entry) {
+            if ((int) $entry['week'] === $week) {
+                $this->editingWeeklyProgressWeek = $week;
+                $this->editWeeklyActualPct = (string) ($entry['actual_pct'] ?? 0);
+                $this->showEditWeeklyProgressModal = true;
+                $this->resetValidation();
+                return;
+            }
+        }
+
+        throw ValidationException::withMessages([
+            'editWeeklyActualPct' => 'Data laporan untuk minggu tersebut tidak ditemukan.',
+        ]);
+    }
+
+    public function closeEditWeeklyProgressModal(): void
+    {
+        $this->showEditWeeklyProgressModal = false;
+        $this->editingWeeklyProgressWeek = 0;
+        $this->editWeeklyActualPct = '';
+        $this->resetValidation();
+    }
+
+    public function updateWeeklyProgressActual(): void
+    {
+        $this->validate([
+            'editingWeeklyProgressWeek' => 'required|integer|min:1',
+            'editWeeklyActualPct' => 'required|numeric|min:0|max:100',
+        ]);
+
+        $entries = collect($this->weeklyProgress)->sortBy('week')->values()->all();
+        $entryIndex = null;
+        foreach ($entries as $index => $entry) {
+            if ((int) $entry['week'] === $this->editingWeeklyProgressWeek) {
+                $entryIndex = $index;
+                break;
+            }
+        }
+
+        if ($entryIndex === null) {
+            throw ValidationException::withMessages([
+                'editWeeklyActualPct' => 'Data laporan untuk minggu tersebut tidak ditemukan.',
+            ]);
+        }
+
+        $entries[$entryIndex]['actual_pct'] = (float) $this->editWeeklyActualPct;
+        $totalProgress = round(array_sum(array_column($entries, 'actual_pct')), 2);
+        if ($totalProgress > 100) {
+            throw ValidationException::withMessages([
+                'editWeeklyActualPct' => 'Total progres realisasi kumulatif tidak boleh melebihi 100%.',
+            ]);
+        }
+
+        $runningActual = 0.0;
+        foreach ($entries as &$entry) {
+            $runningActual += (float) ($entry['actual_pct'] ?? 0);
+            $entry['cumulative_actual_pct'] = round($runningActual, 2);
+            $entry['deviasi'] = round((float) ($entry['plan_pct'] ?? 0) - (float) ($entry['actual_pct'] ?? 0), 2);
+        }
+        unset($entry);
+
+        $projectId = $this->project['project_id'];
+        $status = $totalProgress >= 100
+            ? 'COMPLETED'
+            : ($this->project['status'] === 'COMPLETED' ? 'ON TRACK' : $this->project['status']);
+        ProjectMockData::updateWeeklyProgress($projectId, $entries);
+        ProjectMockData::update($projectId, [
+            'progress' => $totalProgress,
+            'status' => $status,
+            'last_updated' => date('Y-m-d'),
+        ]);
+
+        $week = $this->editingWeeklyProgressWeek;
+        $this->closeEditWeeklyProgressModal();
+        $this->mount($projectId);
+        $this->dispatch('weekly-progress-updated', message: "Realisasi Minggu ke-{$week} berhasil diperbarui.");
     }
 
     public function closeWeeklyModal()
