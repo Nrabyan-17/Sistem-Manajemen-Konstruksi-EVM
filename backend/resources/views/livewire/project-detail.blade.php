@@ -281,7 +281,7 @@
                         <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5V19a1 1 0 001 1h12a1 1 0 001-1v-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
-                        <span wire:loading.remove wire:target="acwpImportFile">Import ACWS/ACWP Excel</span>
+                        <span wire:loading.remove wire:target="acwpImportFile">Import ACWP Excel</span>
                         <span wire:loading wire:target="acwpImportFile">Mengimpor...</span>
                     </button>
                     <button type="button" @click="actualProgress = ''; showWeeklyModal = true"

@@ -190,7 +190,7 @@ class BoqAndAddendumTest extends TestCase
         );
 
         Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
-            ->assertSee('Import ACWS/ACWP Excel')
+            ->assertSee('Import ACWP Excel')
             ->set('acwpImportFile', $file)
             ->assertHasNoErrors()
             ->assertDispatched('acwp-imported')
