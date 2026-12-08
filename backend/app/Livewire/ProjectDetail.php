@@ -144,7 +144,9 @@ class ProjectDetail extends Component
         // BCWS = BCWP / SPI      (from SPI = BCWP / BCWS)
         $this->bac  = (float) $project['contract_value'];
         $this->bcwp = $this->bac * ($project['progress'] / 100);
-        $this->acwp = $this->bcwp / $project['cpi'];
+        $this->acwp = ($project['acwp_imported'] ?? true)
+            ? $this->bcwp / max(0.01, (float) $project['cpi'])
+            : 0.0;
         $importedAcwpEntries = array_filter(
             $this->weeklyProgress,
             fn ($entry) => array_key_exists('cumulative_acwp', $entry)
@@ -214,9 +216,11 @@ class ProjectDetail extends Component
                 $this->sCurveBcwp[] = $bcwpValue;
                 $this->sCurveAcwp[] = array_key_exists('cumulative_acwp', $entry)
                     ? (float) $entry['cumulative_acwp']
-                    : ($bcwpValue !== null
-                        ? round($bcwpValue / max(0.01, (float) ($project['cpi'] ?? 1)))
-                        : null);
+                    : (($project['acwp_imported'] ?? true)
+                        ? ($bcwpValue !== null
+                            ? round($bcwpValue / max(0.01, (float) ($project['cpi'] ?? 1)))
+                            : null)
+                        : 0);
                 $this->sCurveDeviasi[] = $bcwsValue !== null && $bcwpValue !== null
                     ? $bcwsValue - $bcwpValue
                     : null;
@@ -643,6 +647,8 @@ class ProjectDetail extends Component
 
         $this->weeklyProgress = array_values($entriesByWeek);
         ProjectMockData::updateWeeklyProgress($this->project['project_id'], $this->weeklyProgress);
+        $this->project['acwp_imported'] = true;
+        ProjectMockData::update($this->project['project_id'], ['acwp_imported' => true]);
 
         $lastEntry = end($this->weeklyProgress);
         $this->acwp = (float) ($lastEntry['cumulative_acwp'] ?? 0);
@@ -753,7 +759,10 @@ class ProjectDetail extends Component
         // Update project EVM metrics
         $this->project['progress'] = $newEntry['cumulative_actual_pct'];
         $this->bcwp = $this->bac * ($this->project['progress'] / 100);
-        $this->acwp = (float) ($newEntry['cumulative_acwp'] ?? ($this->bcwp / max(0.01, $this->project['cpi'] ?? 1)));
+        $this->acwp = (float) ($newEntry['cumulative_acwp']
+            ?? (($this->project['acwp_imported'] ?? true)
+                ? $this->bcwp / max(0.01, $this->project['cpi'] ?? 1)
+                : 0));
         $this->bcws = $this->bac * ($newEntry['cumulative_plan_pct'] / 100);
         $this->cv   = $this->bcwp - $this->acwp;
         $this->sv   = $this->bcwp - $this->bcws;

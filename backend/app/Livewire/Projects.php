@@ -155,6 +155,7 @@ class Projects extends Component
             'cpi' => 1.00,
             'spi' => $plannedProgress > 0 ? $progress / $plannedProgress : 1.00,
             'schedule_imported' => $weeklyData !== null,
+            'acwp_imported' => false,
             'eac' => $contractValue,
             'status' => $progress >= 100 ? 'COMPLETED' : 'ON TRACK',
             'termin_diterima' => 0,
@@ -566,7 +567,7 @@ class Projects extends Component
         $enriched = array_map(function ($p) use ($allAddendums) {
             $bac = (float) $p['contract_value'];
             $bcwp = $bac * ($p['progress'] / 100);
-            $acwp = $p['cpi'] > 0 ? $bcwp / $p['cpi'] : 0;
+            $acwp = ($p['acwp_imported'] ?? true) && $p['cpi'] > 0 ? $bcwp / $p['cpi'] : 0;
             $bcws = $p['spi'] > 0 ? $bcwp / $p['spi'] : 0;
 
             $bcwsPct = $bac > 0 ? round(($bcws / $bac) * 100, 2) : 0;
@@ -604,7 +605,7 @@ class Projects extends Component
             $progress = (float) ($p['progress'] ?? 0);
             $bcwp = $bac * ($progress / 100);
             $cpi = (float) ($p['cpi'] ?? 1);
-            $acwp = $cpi > 0 ? $bcwp / $cpi : 0;
+            $acwp = ($p['acwp_imported'] ?? true) && $cpi > 0 ? $bcwp / $cpi : 0;
             return $acc + $acwp;
         }, 0);
 

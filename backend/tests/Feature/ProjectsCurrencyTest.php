@@ -146,6 +146,8 @@ class ProjectsCurrencyTest extends TestCase
             ->assertSee('Rp 1.665')
             ->assertSee('Pekerjaan uji');
 
+        $this->assertSame(0.0, $detail->get('acwp'));
+        $this->assertSame([0, 0], $detail->get('sCurveAcwp'));
         $this->assertSame(100.0, $detail->get('project')['progress']);
         $this->assertSame('COMPLETED', $detail->get('project')['status']);
         $this->assertSame(1665.0, $detail->get('bac'));
@@ -155,6 +157,15 @@ class ProjectsCurrencyTest extends TestCase
         $this->assertSame('m2', $detail->get('boqItems')[0]['satuan']);
         $this->assertSame(1000.0, $detail->get('boqItems')[0]['harga_satuan']);
         $this->assertSame(1500.0, $detail->get('boqItems')[0]['subtotal']);
+
+        $detail->set('acwpImportFile', UploadedFile::fake()->createWithContent(
+            'acwp.csv',
+            "Minggu,ACWP (Rp)\n1,125\n2,250"
+        ))
+            ->assertHasNoErrors()
+            ->assertSet('acwp', 375.0)
+            ->assertSet('project.acwp_imported', true)
+            ->assertSee('Rp 375');
     }
 
     public function test_manual_contract_value_is_used_for_project_detail_when_rab_is_imported(): void
