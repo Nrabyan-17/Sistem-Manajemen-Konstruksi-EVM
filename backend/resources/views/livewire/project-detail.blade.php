@@ -6,11 +6,18 @@
     showAddendumTimeModal: false,
     showEditProjectModal: @entangle('showEditProjectModal'),
     showEditWeeklyProgressModal: @entangle('showEditWeeklyProgressModal'),
+    editingWeeklyProgressWeek: @entangle('editingWeeklyProgressWeek'),
+    editWeeklyActualPct: @entangle('editWeeklyActualPct'),
     addendumModalTab: 'detail',
     addendumTimeModalTab: 'detail',
     toastMessage: '',
     showToast: false,
     actualProgress: '',
+    openWeeklyProgressEdit(week, actual) {
+        this.editingWeeklyProgressWeek = week;
+        this.editWeeklyActualPct = actual;
+        this.showEditWeeklyProgressModal = true;
+    },
     hasWeeklyProgress() {
         return this.actualProgress !== '' && Number.isFinite(Number(this.actualProgress));
     },
@@ -397,6 +404,7 @@
                                     </td>
                                     <td class="p-3.5 text-center">
                                         <button type="button"
+                                                @click="openWeeklyProgressEdit({{ (int) $wp['week'] }}, {{ (float) ($wp['actual_pct'] ?? 0) }})"
                                                 wire:click="openEditWeeklyProgressModal({{ $wp['week'] }})"
                                                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-[10px] font-bold transition">
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1142,7 +1150,7 @@
              x-transition:leave="transition ease-in duration-500"
              x-transition:leave-start="opacity-100 scale-100"
              x-transition:leave-end="opacity-0 scale-95"
-             @click.outside="$wire.closeEditWeeklyProgressModal()"
+             @click.outside="showEditWeeklyProgressModal = false; $wire.closeEditWeeklyProgressModal()"
              class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100">
                 <h3 class="text-base font-extrabold text-slate-900">Edit Realisasi Mingguan</h3>
@@ -1151,7 +1159,7 @@
             <form wire:submit.prevent="updateWeeklyProgressActual" class="p-5 space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1.5">Minggu ke-</label>
-                    <input type="text" value="W{{ $editingWeeklyProgressWeek }}" readonly
+                    <input type="text" x-bind:value="'W' + editingWeeklyProgressWeek" readonly
                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-600" />
                 </div>
                 <div>
@@ -1161,7 +1169,7 @@
                     @error('editWeeklyActualPct') <p class="mt-1.5 text-xs text-rose-600">{{ $message }}</p> @enderror
                 </div>
                 <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                    <button type="button" wire:click="closeEditWeeklyProgressModal"
+                    <button type="button" @click="showEditWeeklyProgressModal = false" wire:click="closeEditWeeklyProgressModal"
                             class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                         Batal
                     </button>
