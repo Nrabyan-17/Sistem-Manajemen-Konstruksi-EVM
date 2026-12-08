@@ -233,6 +233,13 @@ class BoqAndAddendumTest extends TestCase
             ->set('acwpImportFile', $file)
             ->assertHasNoErrors()
             ->assertSet('acwp', 125000000)
+            ->assertDispatched('acwp-imported', fn ($name, $params) => $params['curve'] === [
+                'weeks' => ['W1'],
+                'bcws' => [null],
+                'bcwp' => [null],
+                'acwp' => [125000000],
+                'deviasi' => [null],
+            ])
             ->assertSet('sCurveWeeks', ['W1'])
             ->assertSet('sCurveAcwp', [125000000.0])
             ->assertSee('Rp 125.000.000');

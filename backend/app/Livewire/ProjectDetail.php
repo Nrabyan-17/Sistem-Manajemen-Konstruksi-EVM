@@ -677,7 +677,22 @@ class ProjectDetail extends Component
         $this->acwpImportFile = null;
         $this->resetValidation('acwpImportFile');
 
-        $this->dispatch('acwp-imported', message: 'Data ACWP berhasil diimpor.');
+        $this->dispatch(
+            'acwp-imported',
+            message: 'Data ACWP berhasil diimpor.',
+            curve: $this->sCurveChartPayload()
+        );
+    }
+
+    private function sCurveChartPayload(): array
+    {
+        return [
+            'weeks' => $this->sCurveWeeks,
+            'bcws' => $this->sCurveBcws,
+            'bcwp' => $this->sCurveBcwp,
+            'acwp' => $this->sCurveAcwp,
+            'deviasi' => $this->sCurveDeviasi,
+        ];
     }
 
     public function updateCalculatedDatesAndPlan(): void

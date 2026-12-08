@@ -246,7 +246,7 @@
                  x-data="sCurveDetailChart"
                  @weekly-progress-saved.window="$nextTick(() => renderChart())"
                  @weekly-progress-updated.window="$nextTick(() => renderChart())"
-                 @acwp-imported.window="$nextTick(() => renderChart())">
+                 @acwp-imported.window="updateCurveData($event.detail.curve)">
                 <canvas x-ref="sCurveCanvas" id="sCurveChart"></canvas>
             </div>
         </div>
@@ -1718,20 +1718,48 @@
 @script
 <script>
     Alpine.data('sCurveDetailChart', () => ({
-        chartInstance: null,
+        curveData: {
+            weeks: @json($sCurveWeeks),
+            bcws: @json($sCurveBcws),
+            bcwp: @json($sCurveBcwp),
+            acwp: @json($sCurveAcwp),
+            deviasi: @json($sCurveDeviasi)
+        },
         init() {
             this.$nextTick(() => this.renderChart());
             this.$watch('tab', (v) => {
                 if (v === 'evm') {
                     this.$nextTick(() => {
-                        if (this.chartInstance) {
-                            this.chartInstance.resize();
+                        const chart = this.$el._sCurveChart;
+                        if (chart) {
+                            chart.resize();
                         } else {
                             this.renderChart();
                         }
                     });
                 }
             });
+        },
+        updateCurveData(curve) {
+            if (!curve) return;
+
+            this.curveData = {
+                weeks: [...curve.weeks],
+                bcws: [...curve.bcws],
+                bcwp: [...curve.bcwp],
+                acwp: [...curve.acwp],
+                deviasi: [...curve.deviasi]
+            };
+
+            const chart = this.$el._sCurveChart;
+            if (!chart) return;
+
+            chart.data.labels = [...this.curveData.weeks];
+            chart.data.datasets[0].data = [...this.curveData.bcws];
+            chart.data.datasets[1].data = [...this.curveData.bcwp];
+            chart.data.datasets[2].data = [...this.curveData.acwp];
+            chart.data.datasets[3].data = [...this.curveData.deviasi];
+            chart.update();
         },
         renderChart() {
             const canvas = this.$refs.sCurveCanvas;
@@ -1742,19 +1770,15 @@
             }
             const existing = Chart.getChart(canvas);
             if (existing) existing.destroy();
-            if (this.chartInstance) {
-                this.chartInstance.destroy();
-                this.chartInstance = null;
-            }
-            this.chartInstance = new Chart(canvas, {
+            this.$el._sCurveChart = new Chart(canvas, {
                 type: 'line',
                 data: {
-                    labels: @json($sCurveWeeks),
+                    labels: [...this.curveData.weeks],
                     datasets: [
-                        { label: 'BCWS (Planned)', data: @json($sCurveBcws), borderColor: '#2563EB', backgroundColor: 'rgba(37,99,235,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: true, pointRadius: 3, borderWidth: 2 },
-                        { label: 'BCWP (Earned)', data: @json($sCurveBcwp), borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, borderWidth: 2, spanGaps: false },
-                        { label: 'ACWP (Actual)', data: @json($sCurveAcwp), borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, pointStyle: 'circle', borderWidth: 2, borderDash: [5,3], spanGaps: false },
-                        { label: 'Deviasi', data: @json($sCurveDeviasi), borderColor: '#E11D48', backgroundColor: 'rgba(225,29,72,0.8)', showLine: false, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, borderWidth: 0, fill: false, spanGaps: false }
+                        { label: 'BCWS (Planned)', data: [...this.curveData.bcws], borderColor: '#2563EB', backgroundColor: 'rgba(37,99,235,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: true, pointRadius: 3, borderWidth: 2 },
+                        { label: 'BCWP (Earned)', data: [...this.curveData.bcwp], borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, borderWidth: 2, spanGaps: false },
+                        { label: 'ACWP (Actual)', data: [...this.curveData.acwp], borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.08)', cubicInterpolationMode: 'monotone', tension: 0.4, fill: false, pointRadius: 3, pointStyle: 'circle', borderWidth: 2, borderDash: [5,3], spanGaps: false },
+                        { label: 'Deviasi', data: [...this.curveData.deviasi], borderColor: '#E11D48', backgroundColor: 'rgba(225,29,72,0.8)', showLine: false, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, borderWidth: 0, fill: false, spanGaps: false }
                     ]
                 },
                 options: {
