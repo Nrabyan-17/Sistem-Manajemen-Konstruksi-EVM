@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Livewire\ProjectDetail;
 use App\Support\ProjectMockData;
+use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class BoqAndAddendumTest extends TestCase
@@ -233,6 +236,45 @@ class BoqAndAddendumTest extends TestCase
             ->assertSet('sCurveWeeks', ['W1'])
             ->assertSet('sCurveAcwp', [125000000.0])
             ->assertSee('Rp 125.000.000');
+    }
+
+    public function test_import_acwp_excel_accepts_nominal_and_kumulatif_template_and_updates_kpi(): void
+    {
+        $rows = [
+            ['index', 'MINGGUKE', 'TGLAWAL', 'TGLAKHIR', 'NOMINAL', 'KUMULATIF'],
+            [0, 'MG01', '2026-07-27', '2026-08-02 00:00:00', 130000, 130000],
+            [1, 'MG02', '2026-08-03', '2026-08-09 00:00:00', 0, 130000],
+            [2, 'MG03', '2026-08-10', '2026-08-16 00:00:00', 70000000, 70130000],
+            [3, 'MG04', '2026-08-17', '2026-08-23 00:00:00', null, 70130000],
+            [4, 'MG05', '2026-08-24', '2026-08-30 00:00:00', 155000, 70285000],
+            [5, 'MG06', '2026-08-31', '2026-09-06 00:00:00', 60000, 70345000],
+            [6, 'MG07', '2026-09-07', '2026-09-13 00:00:00', 125000, 70470000],
+            [7, 'MG08', '2026-09-14', '2026-09-20 00:00:00', 9445000, 79915000],
+            [8, 'MG09', '2026-09-21', '2026-09-27 00:00:00', 1873000, 81788000],
+            [9, 'MG10', '2026-09-28', '2026-10-04 00:00:00', 11742500, 93530500],
+            [10, 'MG11', '2026-10-05', '2026-10-11 00:00:00', 11634500, 105165000],
+            [11, 'MG12', '2026-10-12', '2026-10-18 00:00:00', 7568300, 112733300],
+            [12, 'MG13', '2026-10-19', '2026-10-25 00:00:00', 9165000, 121898300],
+            [13, 'MG14', '2026-10-26', '2026-10-27 00:00:00', 250351000, 372249300],
+            [14, null, null, 'TOTAL', 372249300, null],
+        ];
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray($rows, null, 'A1');
+        $path = tempnam(sys_get_temp_dir(), 'acwp-import-');
+        (new Xlsx($spreadsheet))->save($path);
+        $file = UploadedFile::fake()->createWithContent('import-acwp.xlsx', file_get_contents($path));
+        unlink($path);
+
+        Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->set('acwpImportFile', $file)
+            ->assertHasNoErrors()
+            ->assertDispatched('acwp-imported')
+            ->assertSet('acwp', 372249300.0)
+            ->assertSet('weeklyProgress.0.start_date', '2026-07-27')
+            ->assertSet('weeklyProgress.3.acwp_weekly', 0.0)
+            ->assertSet('weeklyProgress.3.cumulative_acwp', 70130000.0)
+            ->assertSet('weeklyProgress.13.cumulative_acwp', 372249300.0)
+            ->assertSee('Rp 372.249.300');
     }
 
     public function test_weekly_progress_auto_calculates_dates_and_plan_when_week_changes(): void

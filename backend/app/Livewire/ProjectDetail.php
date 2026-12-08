@@ -597,10 +597,11 @@ class ProjectDetail extends Component
         foreach ($this->weeklyProgress as $entry) {
             $entry['acwp_weekly'] = (float) ($entry['acwp_weekly'] ?? 0);
             unset($entry['cumulative_acwp']);
+            unset($entry['source_cumulative_acwp']);
             $entriesByWeek[(int) $entry['week']] = $entry;
         }
 
-        foreach ($importedCosts as $week => $cost) {
+        foreach ($importedCosts as $week => $data) {
             if (!isset($entriesByWeek[$week])) {
                 $weekStart = new \DateTimeImmutable($this->project['start_date']);
                 $weekStart = $weekStart->modify('+' . (($week - 1) * 7) . ' days');
@@ -615,13 +616,27 @@ class ProjectDetail extends Component
                     'deviasi' => 0.0,
                 ];
             }
-            $entriesByWeek[$week]['acwp_weekly'] = $cost;
+            $entriesByWeek[$week]['acwp_weekly'] = $data['acwp_weekly'];
+            if ($data['cumulative_acwp'] !== null) {
+                $entriesByWeek[$week]['source_cumulative_acwp'] = $data['cumulative_acwp'];
+            }
+            if ($data['start_date'] !== '') {
+                $entriesByWeek[$week]['start_date'] = $data['start_date'];
+            }
+            if ($data['end_date'] !== '') {
+                $entriesByWeek[$week]['end_date'] = $data['end_date'];
+            }
         }
 
         ksort($entriesByWeek);
         $runningAcwp = 0.0;
         foreach ($entriesByWeek as &$entry) {
-            $runningAcwp += (float) ($entry['acwp_weekly'] ?? 0);
+            if (isset($entry['source_cumulative_acwp'])) {
+                $runningAcwp = (float) $entry['source_cumulative_acwp'];
+                unset($entry['source_cumulative_acwp']);
+            } else {
+                $runningAcwp += (float) ($entry['acwp_weekly'] ?? 0);
+            }
             $entry['cumulative_acwp'] = $runningAcwp;
         }
         unset($entry);
@@ -1147,6 +1162,9 @@ class ProjectDetail extends Component
             $headerRow = null;
             $weekColumn = null;
             $costColumn = null;
+            $cumulativeColumn = null;
+            $startDateColumn = null;
+            $endDateColumn = null;
 
             foreach ($rows as $rowIndex => $row) {
                 foreach ($row as $columnIndex => $value) {
@@ -1154,8 +1172,22 @@ class ProjectDetail extends Component
                     if (in_array($header, ['minggu', 'mingguke', 'mgke', 'week', 'weekno', 'weeknumber'], true)) {
                         $weekColumn = $columnIndex;
                     }
-                    if (str_contains($header, 'acwp') || str_contains($header, 'acws') || str_contains($header, 'biayaaktual')) {
+                    if (in_array($header, ['nominal', 'biaya', 'biayamingguan'], true)
+                        || ((str_contains($header, 'acwp') || str_contains($header, 'acws') || str_contains($header, 'biayaaktual'))
+                            && !str_contains($header, 'kumulatif')
+                            && !str_contains($header, 'cumulative'))) {
                         $costColumn = $columnIndex;
+                    }
+                    if (in_array($header, ['kumulatif', 'cumulative'], true)
+                        || ((str_contains($header, 'acwp') || str_contains($header, 'acws') || str_contains($header, 'biayaaktual'))
+                            && (str_contains($header, 'kumulatif') || str_contains($header, 'cumulative')))) {
+                        $cumulativeColumn = $columnIndex;
+                    }
+                    if (in_array($header, ['tglawal', 'tanggalawal', 'startdate'], true)) {
+                        $startDateColumn = $columnIndex;
+                    }
+                    if (in_array($header, ['tglakhir', 'tanggalakhir', 'enddate'], true)) {
+                        $endDateColumn = $columnIndex;
                     }
                 }
 
@@ -1165,22 +1197,25 @@ class ProjectDetail extends Component
                 }
                 $weekColumn = null;
                 $costColumn = null;
+                $cumulativeColumn = null;
+                $startDateColumn = null;
+                $endDateColumn = null;
             }
 
             if ($headerRow === null) {
                 throw ValidationException::withMessages([
-                    'acwpImportFile' => 'Header Excel wajib memiliki kolom Minggu dan ACWP/ACWS (Rp).',
+                    'acwpImportFile' => 'Header Excel wajib memiliki kolom MINGGUKE dan NOMINAL, atau kolom Minggu dan ACWP/ACWS (Rp).',
                 ]);
             }
 
             $costs = [];
             foreach (array_slice($rows, $headerRow + 1, null, true) as $rowIndex => $row) {
                 $weekValue = trim((string) ($row[$weekColumn] ?? ''));
-                $costValue = $row[$costColumn] ?? null;
-                if ($weekValue === '' && ($costValue === null || trim((string) $costValue) === '')) {
+                if ($weekValue === '') {
                     continue;
                 }
 
+                $costValue = $row[$costColumn] ?? null;
                 if (!preg_match('/\d+/', $weekValue, $matches)) {
                     throw ValidationException::withMessages([
                         'acwpImportFile' => 'Nomor minggu tidak valid pada baris ' . ($rowIndex + 1) . '.',
@@ -1188,8 +1223,14 @@ class ProjectDetail extends Component
                 }
 
                 $week = (int) $matches[0];
-                $cost = $this->parseAcwpAmount($costValue);
-                if ($week < 1 || $cost === null || $cost < 0) {
+                $cost = $costValue === null || trim((string) $costValue) === ''
+                    ? 0.0
+                    : $this->parseAcwpAmount($costValue);
+                $cumulativeValue = $cumulativeColumn !== null ? ($row[$cumulativeColumn] ?? null) : null;
+                $cumulative = $cumulativeValue === null || trim((string) $cumulativeValue) === ''
+                    ? null
+                    : $this->parseAcwpAmount($cumulativeValue);
+                if ($week < 1 || $cost === null || $cost < 0 || ($cumulative !== null && $cumulative < 0)) {
                     throw ValidationException::withMessages([
                         'acwpImportFile' => 'Minggu dan nilai ACWP harus berupa angka valid (nilai ACWP tidak boleh negatif) pada baris ' . ($rowIndex + 1) . '.',
                     ]);
@@ -1200,7 +1241,16 @@ class ProjectDetail extends Component
                     ]);
                 }
 
-                $costs[$week] = $cost;
+                $costs[$week] = [
+                    'acwp_weekly' => $cost,
+                    'cumulative_acwp' => $cumulative,
+                    'start_date' => $startDateColumn !== null
+                        ? $this->parseExcelDate($row[$startDateColumn] ?? '', $sheet->getCell([$startDateColumn + 1, $rowIndex + 1]))
+                        : '',
+                    'end_date' => $endDateColumn !== null
+                        ? $this->parseExcelDate($row[$endDateColumn] ?? '', $sheet->getCell([$endDateColumn + 1, $rowIndex + 1]))
+                        : '',
+                ];
             }
 
             if (!$costs) {
@@ -1361,7 +1411,7 @@ class ProjectDetail extends Component
             } catch (\Throwable $e) {}
         }
 
-        $formats = ['d-M', 'd-M-y', 'd/m/Y', 'd-m-Y', 'Y-m-d', 'd M Y', 'd-M-Y'];
+        $formats = ['Y-m-d H:i:s', 'd-M', 'd-M-y', 'd/m/Y', 'd-m-Y', 'Y-m-d', 'd M Y', 'd-M-Y'];
         foreach ($formats as $fmt) {
             $dt = \DateTime::createFromFormat($fmt, trim((string)$value));
             if ($dt !== false) {

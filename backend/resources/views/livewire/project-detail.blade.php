@@ -264,7 +264,7 @@
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
                 <div>
                     <h3 class="text-base font-bold text-slate-900">Rincian Riwayat Laporan Progres Mingguan</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Data progres mingguan serta ACWP aktual (Excel: kolom Minggu dan ACWP/ACWS per minggu)</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Data progres mingguan dan ACWP aktual (format Excel: MINGGUKE, TGLAWAL, TGLAKHIR, NOMINAL, KUMULATIF)</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <input type="file"
@@ -276,7 +276,7 @@
                             @click="$refs.acwpImportFile.click()"
                             wire:loading.attr="disabled"
                             wire:target="acwpImportFile"
-                            title="Excel berisi kolom Minggu dan ACWP/ACWS (Rp), dengan biaya aktual tiap minggu"
+                            title="Format Excel: MINGGUKE, TGLAWAL, TGLAKHIR, NOMINAL, KUMULATIF"
                             class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
                         <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5V19a1 1 0 001 1h12a1 1 0 001-1v-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1127,15 +1127,22 @@
     {{-- MODAL: EDIT WEEKLY ACTUAL PROGRESS --}}
     <div x-show="showEditWeeklyProgressModal"
          x-cloak
-         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter="transition ease-out duration-500"
          x-transition:enter-start="opacity-0"
          x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave="transition ease-in duration-500"
          x-transition:leave-start="opacity-100"
          x-transition:leave-end="opacity-0"
          class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
          style="display: none;">
-        <div @click.outside="$wire.closeEditWeeklyProgressModal()"
+        <div x-show="showEditWeeklyProgressModal"
+             x-transition:enter="transition ease-out duration-500"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-500"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             @click.outside="$wire.closeEditWeeklyProgressModal()"
              class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100">
                 <h3 class="text-base font-extrabold text-slate-900">Edit Realisasi Mingguan</h3>
