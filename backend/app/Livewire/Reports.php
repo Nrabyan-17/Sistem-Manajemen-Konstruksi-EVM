@@ -33,8 +33,10 @@ class Reports extends Component
                 $cpi = (float) ($p['cpi'] ?? 1);
                 $spi = (float) ($p['spi'] ?? 1);
                 $bcwp = $bac * ($progress / 100);
-                $acwp = $cpi > 0 ? $bcwp / $cpi : $bcwp;
-                $bcws = $spi > 0 ? $bcwp / $spi : $bcwp;
+                $acwp = ($p['acwp_imported'] ?? true)
+                    ? ($cpi > 0 ? $bcwp / $cpi : $bcwp)
+                    : 0;
+                $bcws = $this->calculateBcws($p, $bac, $bcwp, $spi);
                 $cv = $bcwp - $acwp;
                 $sv = $bcwp - $bcws;
                 $eac = (float) ($p['eac'] ?? ($cpi > 0 ? $bac / $cpi : $bac));
@@ -170,8 +172,12 @@ class Reports extends Component
             
             // EVM Calculations
             $bcwp = $bac * ($progress / 100);
-            $acwp = $bcwp / (float) $p['cpi'];
-            $bcws = $bcwp / (float) $p['spi'];
+            $cpi = (float) ($p['cpi'] ?? 1);
+            $spi = (float) ($p['spi'] ?? 1);
+            $acwp = ($p['acwp_imported'] ?? true)
+                ? ($cpi > 0 ? $bcwp / $cpi : $bcwp)
+                : 0;
+            $bcws = $this->calculateBcws($p, $bac, $bcwp, $spi);
             $cv = $bcwp - $acwp;
             $sv = $bcwp - $bcws;
             $eac = (float) $p['eac'];
@@ -183,8 +189,6 @@ class Reports extends Component
             $totalBcws += $bcws;
             $totalEac += $eac;
 
-            $cpi = (float) ($p['cpi'] ?? 1);
-            $spi = (float) ($p['spi'] ?? 1);
             $plannedProgress = $bac > 0 ? min(100, round(($bcws / $bac) * 100, 1)) : 0;
             $bcwsPct = $bac > 0 ? ($bcws / $bac) * 100 : 0;
             $bcwpPct = $bac > 0 ? ($bcwp / $bac) * 100 : 0;
@@ -260,5 +264,22 @@ class Reports extends Component
             'aggSpi' => $aggSpi,
             'aggVac' => $aggVac,
         ])->layout('components.layouts.app');
+    }
+
+    private function calculateBcws(array $project, float $bac, float $bcwp, float $spi): float
+    {
+        if (!empty($project['schedule_imported'])) {
+            $weeklyProgress = ProjectMockData::weeklyProgressFor($project['project_id']);
+            if ($weeklyProgress) {
+                usort($weeklyProgress, fn ($a, $b) => $a['week'] <=> $b['week']);
+                $lastEntry = end($weeklyProgress);
+
+                if (is_array($lastEntry) && array_key_exists('cumulative_plan_pct', $lastEntry)) {
+                    return $bac * ((float) $lastEntry['cumulative_plan_pct'] / 100);
+                }
+            }
+        }
+
+        return $spi > 0 ? $bcwp / $spi : 0;
     }
 }

@@ -486,6 +486,11 @@ class Projects extends Component
      */
     private function parsePercentValue($value, $cell = null): float
     {
+        $explicitPercent = is_string($value) && str_contains($value, '%');
+        if ($explicitPercent) {
+            $value = str_replace('%', '', $value);
+        }
+
         $number = $this->parseExcelNumber($value) ?? 0;
         $formatCode = '';
 
@@ -493,7 +498,7 @@ class Projects extends Component
             $formatCode = (string) $cell->getStyle()->getNumberFormat()->getFormatCode();
         }
 
-        if ($formatCode !== '' && str_contains($formatCode, '%') && abs($number) <= 1) {
+        if (!$explicitPercent && $formatCode !== '' && str_contains($formatCode, '%') && abs($number) <= 1) {
             $number *= 100;
         }
 

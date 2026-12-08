@@ -135,8 +135,8 @@ class ProjectsCurrencyTest extends TestCase
                 'G66' => 'Mg 1', 'H66' => 'Mg 2',
                 'C101' => 'Progres Rencana %', 'G101' => '40.00', 'H101' => '60.00',
                 'C102' => 'Progres Rencana Kumulatif %', 'G102' => '40.00', 'H102' => '100.00',
-                'C103' => 'Progres Realisasi %', 'G103' => '30.00', 'H103' => '70.00',
-                'C104' => 'Progres Realisasi Kumulatif %', 'G104' => '30.00', 'H104' => '100.00',
+                'C103' => 'Progres Realisasi %', 'G103' => '30,00%', 'H103' => '70,00%',
+                'C104' => 'Progres Realisasi Kumulatif %', 'G104' => '30,00%', 'H104' => '100,00%',
             ]))
             ->call('createProject')
             ->assertHasNoErrors();
@@ -151,6 +151,7 @@ class ProjectsCurrencyTest extends TestCase
         $this->assertSame(100.0, $detail->get('project')['progress']);
         $this->assertSame('COMPLETED', $detail->get('project')['status']);
         $this->assertSame(1665.0, $detail->get('bac'));
+        $this->assertSame(1665.0, $detail->get('bcwp'));
         $this->assertSame(['W1', 'W2'], $detail->get('sCurveWeeks'));
         $this->assertSame([666.0, 1665.0], $detail->get('sCurveBcws'));
         $this->assertSame([500.0, 1665.0], $detail->get('sCurveBcwp'));
