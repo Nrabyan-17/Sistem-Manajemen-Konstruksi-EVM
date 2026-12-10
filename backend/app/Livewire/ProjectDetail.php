@@ -599,10 +599,27 @@ class ProjectDetail extends Component
         $importedCosts = $this->parseAcwpExcel($this->acwpImportFile);
         $entriesByWeek = [];
         foreach ($this->weeklyProgress as $entry) {
+            $weekValue = trim((string) ($entry['week'] ?? ''));
+            if (!preg_match('/\d+/', $weekValue, $matches)) {
+                throw ValidationException::withMessages([
+                    'acwpImportFile' => 'Data laporan mingguan yang sudah ada memiliki nomor minggu tidak valid.',
+                ]);
+            }
+
+            $week = (int) $matches[0];
+            if ($week < 1) {
+                throw ValidationException::withMessages([
+                    'acwpImportFile' => 'Data laporan mingguan yang sudah ada memiliki nomor minggu tidak valid.',
+                ]);
+            }
+
+            $entry['week'] = $week;
             $entry['acwp_weekly'] = (float) ($entry['acwp_weekly'] ?? 0);
             unset($entry['cumulative_acwp']);
             unset($entry['source_cumulative_acwp']);
-            $entriesByWeek[(int) $entry['week']] = $entry;
+            $entriesByWeek[$week] = isset($entriesByWeek[$week])
+                ? array_merge($entriesByWeek[$week], $entry)
+                : $entry;
         }
 
         foreach ($importedCosts as $week => $data) {

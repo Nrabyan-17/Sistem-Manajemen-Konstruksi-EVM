@@ -202,6 +202,77 @@ class BoqAndAddendumTest extends TestCase
             ->assertSee('Rp 350.000.000');
     }
 
+    public function test_import_acwp_excel_deduplicates_existing_weekly_rows(): void
+    {
+        ProjectMockData::create([
+            'project_id' => 'PRJ-ACWP-DUP',
+            'project_name' => 'Proyek ACWP Duplicate Week',
+            'spk_number' => 'SPK-ACWP-DUP',
+            'client' => 'PT Test',
+            'project_manager' => 'Test Manager',
+            'location' => 'Jakarta',
+            'contract_value' => 1000000000,
+            'start_date' => '2026-01-01',
+            'bast_date' => '2026-12-31',
+            'remaining_days' => 0,
+            'progress' => 0,
+            'cpi' => 1,
+            'spi' => 1,
+            'schedule_imported' => true,
+            'acwp_imported' => false,
+            'eac' => 1000000000,
+            'status' => 'ON TRACK',
+            'termin_diterima' => 0,
+            'last_updated' => '2026-01-01',
+        ]);
+        ProjectMockData::updateWeeklyProgress('PRJ-ACWP-DUP', [
+            [
+                'week' => 'W1',
+                'start_date' => '2026-01-01',
+                'end_date' => '2026-01-07',
+                'plan_pct' => 10,
+                'cumulative_plan_pct' => 10,
+                'actual_pct' => 5,
+                'cumulative_actual_pct' => 5,
+                'deviasi' => 5,
+            ],
+            [
+                'week' => 1,
+                'start_date' => '2026-01-01',
+                'end_date' => '2026-01-07',
+                'plan_pct' => 10,
+                'cumulative_plan_pct' => 10,
+                'actual_pct' => 5,
+                'cumulative_actual_pct' => 5,
+                'deviasi' => 5,
+            ],
+            [
+                'week' => 2,
+                'start_date' => '2026-01-08',
+                'end_date' => '2026-01-14',
+                'plan_pct' => 10,
+                'cumulative_plan_pct' => 20,
+                'actual_pct' => 5,
+                'cumulative_actual_pct' => 10,
+                'deviasi' => 5,
+            ],
+        ]);
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'acwp-deduplicate.csv',
+            "Minggu,ACWP (Rp)\n1,100000000\n2,200000000"
+        );
+
+        $component = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-ACWP-DUP'])
+            ->set('acwpImportFile', $file)
+            ->assertHasNoErrors()
+            ->assertSet('sCurveWeeks', ['W1', 'W2'])
+            ->assertSet('sCurveAcwp', [100000000.0, 300000000.0]);
+
+        $weeklyProgress = $component->get('weeklyProgress');
+        $this->assertCount(2, $weeklyProgress);
+        $this->assertSame([1, 2], array_column($weeklyProgress, 'week'));
+    }
+
     public function test_import_acwp_excel_populates_new_project_without_schedule_data(): void
     {
         ProjectMockData::create([
