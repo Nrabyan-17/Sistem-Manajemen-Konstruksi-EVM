@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Support\ProjectMockData;
+use App\Support\WeeklyProgressValidator;
 use Livewire\Component;
 use Livewire\Attributes\Title;
 use Livewire\WithFileUploads;
@@ -355,6 +356,8 @@ class Projects extends Component
                     ];
                 }
 
+                WeeklyProgressValidator::validate($weeklies, 'newSCurveImport');
+
                 return $weeklies;
             }
 
@@ -398,6 +401,8 @@ class Projects extends Component
                     'newSCurveImport' => 'Template Time Schedule tidak berisi data mingguan yang dapat dibaca.',
                 ]);
             }
+
+            WeeklyProgressValidator::validate($items, 'newSCurveImport');
 
             return $items;
         } catch (ValidationException $e) {

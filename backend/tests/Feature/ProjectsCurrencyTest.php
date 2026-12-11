@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Projects;
 use App\Livewire\ProjectDetail;
+use App\Support\ProjectMockData;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -167,6 +168,31 @@ class ProjectsCurrencyTest extends TestCase
             ->assertSet('acwp', 375.0)
             ->assertSet('project.acwp_imported', true)
             ->assertSee('Rp 375');
+    }
+
+    public function test_create_project_rejects_time_schedule_cumulatives_over_one_hundred_percent(): void
+    {
+        $component = Livewire::test(Projects::class)
+            ->set('newProjId', 'PRJ-OVER-100')
+            ->set('newProjName', 'Proyek Progres Melebihi Batas')
+            ->set('newSpk', 'SPK-2026-OVER-100')
+            ->set('newClient', 'PT Uji Batas')
+            ->set('newPm', 'Andi Pratama')
+            ->set('newValue', '1000000')
+            ->set('newStartDate', '2026-03-01')
+            ->set('newBastDate', '2026-12-31')
+            ->set('newSCurveImport', $this->excelUpload('ts-over-100.xlsx', [
+                'G66' => 'Mg 1', 'H66' => 'Mg 2',
+                'C101' => 'Progres Rencana %', 'G101' => '60', 'H101' => '50',
+                'C102' => 'Progres Rencana Kumulatif %', 'G102' => '60', 'H102' => '110',
+                'C103' => 'Progres Realisasi %', 'G103' => '60', 'H103' => '50',
+                'C104' => 'Progres Realisasi Kumulatif %', 'G104' => '60', 'H104' => '110',
+            ]))
+            ->call('createProject')
+            ->assertHasErrors('newSCurveImport')
+            ->assertNotDispatched('project-created');
+
+        $this->assertNull(ProjectMockData::find('PRJ-OVER-100'));
     }
 
     public function test_manual_contract_value_is_used_for_project_detail_when_rab_is_imported(): void

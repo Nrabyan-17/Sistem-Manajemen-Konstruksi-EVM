@@ -151,6 +151,41 @@ class BoqAndAddendumTest extends TestCase
         $this->assertEquals(-0.50, $lastItem['deviasi']);
     }
 
+    public function test_manual_weekly_progress_cannot_push_plan_or_actual_cumulative_over_one_hundred(): void
+    {
+        $component = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->set('inputWeekNumber', 26)
+            ->set('inputPlanPct', 30)
+            ->set('inputActualPct', 30);
+        $originalCount = count($component->get('weeklyProgress'));
+
+        $component->call('submitWeeklyProgress')
+            ->assertHasErrors(['inputPlanPct', 'inputActualPct'])
+            ->assertNotDispatched('weekly-progress-saved');
+
+        $this->assertCount($originalCount, $component->get('weeklyProgress'));
+    }
+
+    public function test_weekly_report_import_rejects_cumulative_percentages_over_one_hundred(): void
+    {
+        $component = Livewire::test(ProjectDetail::class, ['projectId' => 'PRJ-001'])
+            ->set('importPreviewRows', [[
+                'week' => 26,
+                'start_date' => '2026-07-06',
+                'end_date' => '2026-07-12',
+                'plan_pct' => 30,
+                'actual_pct' => 30,
+                'deviasi' => 0,
+            ]]);
+        $originalCount = count($component->get('weeklyProgress'));
+
+        $component->call('processWeeklyImport')
+            ->assertHasErrors('weeklyImportFile')
+            ->assertNotDispatched('weekly-progress-saved');
+
+        $this->assertCount($originalCount, $component->get('weeklyProgress'));
+    }
+
     public function test_weekly_actual_progress_can_be_edited_and_recalculates_project_progress(): void
     {
         ProjectMockData::update('PRJ-001', ['schedule_imported' => true]);

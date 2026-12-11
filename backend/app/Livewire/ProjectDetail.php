@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Support\ProjectMockData;
+use App\Support\WeeklyProgressValidator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -404,6 +405,10 @@ class ProjectDetail extends Component
             'editSCurveImport' => 'nullable|file|mimes:xlsx,xls,csv|max:10240',
         ]);
 
+        $weeklyData = $this->editSCurveImport
+            ? $this->parseTimeScheduleExcel($this->editSCurveImport)
+            : null;
+
         ProjectMockData::update($this->project['project_id'], [
             'project_name' => trim($this->editProjectName),
             'spk_number' => trim($this->editSpkNumber),
@@ -426,11 +431,8 @@ class ProjectDetail extends Component
         }
 
         // ===== Parse Excel Time-Schedule → Weekly Progress =====
-        if ($this->editSCurveImport) {
-            $weeklyData = $this->parseTimeScheduleExcel($this->editSCurveImport);
-            if (!empty($weeklyData)) {
-                ProjectMockData::updateWeeklyProgress($projectId, $weeklyData);
-            }
+        if (!empty($weeklyData)) {
+            ProjectMockData::updateWeeklyProgress($projectId, $weeklyData);
         }
 
         $this->showEditProjectModal = false;
@@ -757,6 +759,13 @@ class ProjectDetail extends Component
         $plan = is_numeric($this->inputPlanPct) ? (float) $this->inputPlanPct : $this->getPlannedProgressForWeek($this->inputWeekNumber);
         $actual = (float) $this->inputActualPct;
         $deviasi = round($plan - $actual, 2);
+        $proposedProgress = $this->weeklyProgress;
+        $proposedProgress[] = [
+            'week' => $this->inputWeekNumber,
+            'plan_pct' => $plan,
+            'actual_pct' => $actual,
+        ];
+        WeeklyProgressValidator::validate($proposedProgress, 'inputPlanPct', 'inputActualPct');
 
         // Store the uploaded PDF file if provided
         $pdfPath = null;
@@ -902,12 +911,6 @@ class ProjectDetail extends Component
             $existingWeeks[$p['week']] = $p;
         }
 
-        // Store the imported PDF file
-        $importPdfPath = null;
-        if ($this->weeklyImportFile) {
-            $importPdfPath = $this->weeklyImportFile->store('weekly-reports', 'public');
-        }
-
         foreach ($this->importPreviewRows as $item) {
             $existingWeeks[$item['week']] = [
                 'week' => (int) $item['week'],
@@ -918,11 +921,20 @@ class ProjectDetail extends Component
                 'actual_pct' => (float) $item['actual_pct'],
                 'cumulative_actual_pct' => 0,
                 'deviasi' => round((float) $item['plan_pct'] - (float) $item['actual_pct'], 2),
-                'pdf_path' => $importPdfPath,
             ];
         }
 
         ksort($existingWeeks);
+        WeeklyProgressValidator::validate(array_values($existingWeeks), 'weeklyImportFile');
+
+        $importPdfPath = $this->weeklyImportFile
+            ? $this->weeklyImportFile->store('weekly-reports', 'public')
+            : null;
+        if ($importPdfPath) {
+            foreach ($this->importPreviewRows as $item) {
+                $existingWeeks[$item['week']]['pdf_path'] = $importPdfPath;
+            }
+        }
 
         $runningPlan = 0;
         $runningActual = 0;
@@ -1435,7 +1447,11 @@ class ProjectDetail extends Component
                 ];
             }
 
+            WeeklyProgressValidator::validate($items, 'editSCurveImport');
+
             return $items;
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             return [];
         }
